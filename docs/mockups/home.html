@@ -1,0 +1,290 @@
+<!doctype html>
+<!-- ponytail: throwaway spike to preview the look; real build is TanStack Start per the design doc. -->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Efun Corp — Mockup trang chủ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Lexend:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+tailwind.config = { theme: { extend: {
+  colors: { primary:'#0B72BD', sky:'#8DD6F5', blue:'#3FA9E0', deep:'#1B4BA0', navy:'#0A1A3A' },
+  fontFamily: { display:['Lexend','sans-serif'], sans:['"Be Vietnam Pro"','sans-serif'] },
+  maxWidth: { site:'1280px' } } } }
+</script>
+<style>
+  .bg-brand { background-image: linear-gradient(135deg,#8DD6F5 0%,#3FA9E0 45%,#1B4BA0 100%); }
+  .text-brand { background-image: linear-gradient(90deg,#8DD6F5,#3FA9E0); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .marquee { animation: scroll 30s linear infinite; }
+  .marquee:hover { animation-play-state: paused; }
+  @keyframes scroll { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .marquee { animation: none; } * { transition: none !important; } }
+</style>
+</head>
+<body class="font-sans text-slate-900 antialiased">
+<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2">Bỏ qua tới nội dung</a>
+
+<!-- Header -->
+<header class="fixed inset-x-0 top-0 z-40 bg-navy/80 backdrop-blur border-b border-white/10">
+  <div class="mx-auto flex h-16 max-w-site items-center justify-between px-4 md:px-8">
+    <!-- logo_efun.png is 852x610 with transparent padding; artwork bbox ≈ (78,210)-(778,398). Crop via overflow. -->
+    <a href="#" aria-label="Efun Corp — Trang chủ" class="relative block h-10 w-[149px] overflow-hidden">
+      <img src="https://cdn-img.efun.com.vn/efun-image/web-news/efun/logo_efun.png" alt="Efun Corp" width="852" height="610" class="absolute max-w-none" style="width:181px;left:-17px;top:-45px">
+    </a>
+    <nav aria-label="Chính" class="hidden md:block">
+      <ul class="flex items-center gap-1 text-sm font-medium text-slate-300">
+        <li><a href="#" aria-current="page" class="rounded-full px-4 py-2 text-white bg-white/10">Trang chủ</a></li>
+        <li><a href="#" class="rounded-full px-4 py-2 hover:text-white transition">Về chúng tôi</a></li>
+        <li><a href="#" class="rounded-full px-4 py-2 hover:text-white transition">Dịch vụ</a></li>
+        <li><a href="#games" class="rounded-full px-4 py-2 hover:text-white transition">Games</a></li>
+        <li><a href="#news" class="rounded-full px-4 py-2 hover:text-white transition">Tin tức</a></li>
+        <li><a href="#careers" class="rounded-full px-4 py-2 hover:text-white transition">Tuyển dụng</a></li>
+      </ul>
+    </nav>
+    <a href="#" class="hidden md:inline-flex rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue/30 hover:brightness-110 transition">Liên hệ</a>
+    <button class="md:hidden grid h-11 w-11 place-items-center text-white" aria-label="Mở menu">
+      <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+<!-- Hero -->
+<section class="relative overflow-hidden bg-navy pt-16 text-white">
+  <div aria-hidden="true" class="absolute -right-40 -top-40 h-[560px] w-[560px] rounded-full bg-brand opacity-30 blur-3xl"></div>
+  <div aria-hidden="true" class="absolute -left-32 bottom-0 h-80 w-80 rounded-full bg-deep opacity-40 blur-3xl"></div>
+  <div class="relative mx-auto grid max-w-site items-center gap-10 px-4 py-20 md:grid-cols-2 md:px-8 md:py-28">
+    <div>
+      <p class="font-display text-sm font-semibold uppercase tracking-[.2em] text-sky">Crazy Thinking</p>
+      <h1 class="mt-4 font-display text-4xl font-extrabold uppercase leading-tight md:text-6xl">
+        Kiến tạo <span class="text-brand">trải nghiệm số</span> cho hàng triệu người Việt
+      </h1>
+      <p class="mt-6 max-w-xl text-lg text-slate-300">Phát hành game online, điện toán đám mây, quảng cáo trực tuyến và nghiên cứu AI — tất cả dưới một mái nhà Efun.</p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a href="#" class="inline-flex h-12 items-center rounded-full bg-brand px-7 font-semibold shadow-lg shadow-blue/30 hover:brightness-110 transition">Khám phá dịch vụ</a>
+        <a href="#careers" class="inline-flex h-12 items-center rounded-full border border-white/30 px-7 font-semibold hover:bg-white/10 transition">Gia nhập đội ngũ</a>
+      </div>
+      <div class="mt-10 flex gap-2" role="tablist" aria-label="Slide">
+        <span class="h-1.5 w-10 rounded-full bg-sky"></span><span class="h-1.5 w-5 rounded-full bg-white/30"></span><span class="h-1.5 w-5 rounded-full bg-white/30"></span><span class="h-1.5 w-5 rounded-full bg-white/30"></span>
+      </div>
+    </div>
+    <div class="relative mx-auto aspect-square w-full max-w-md">
+      <div class="absolute inset-0 rounded-[40%] bg-brand opacity-20 blur-2xl"></div>
+      <img src="https://cdn-img.efun.com.vn/efun-image/web-news/efun/logo.png" alt="Biểu tượng Efun" width="600" height="600" class="relative w-full drop-shadow-[0_20px_60px_rgba(63,169,224,.45)]">
+    </div>
+  </div>
+</section>
+
+<!-- Stats band -->
+<section aria-label="Số liệu" class="border-t border-white/10 bg-navy text-white">
+  <dl class="mx-auto grid max-w-site grid-cols-2 gap-8 px-4 py-12 md:grid-cols-4 md:px-8">
+    <div><dt class="text-sm text-slate-400">Người dùng</dt><dd class="font-display text-4xl font-bold tabular-nums text-brand">480K+</dd></div>
+    <div><dt class="text-sm text-slate-400">Khách hàng</dt><dd class="font-display text-4xl font-bold tabular-nums text-brand">968</dd></div>
+    <div><dt class="text-sm text-slate-400">Hài lòng</dt><dd class="font-display text-4xl font-bold tabular-nums text-brand">99%</dd></div>
+    <div><dt class="text-sm text-slate-400">Chi nhánh</dt><dd class="font-display text-4xl font-bold tabular-nums text-brand">5</dd></div>
+  </dl>
+</section>
+
+<!-- Business lines -->
+<section class="mx-auto max-w-site px-4 py-24 md:px-8">
+  <p class="font-display text-sm font-semibold uppercase tracking-[.2em] text-blue">Lĩnh vực hoạt động</p>
+  <h2 class="mt-3 font-display text-3xl font-extrabold uppercase md:text-5xl">Bốn trụ cột của Efun</h2>
+  <div class="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    <article class="group rounded-xl border border-slate-200 p-6 transition hover:-translate-y-1 hover:shadow-xl">
+      <div class="grid h-12 w-12 place-items-center rounded-xl bg-brand text-white"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg></div>
+      <h3 class="mt-5 font-display text-lg font-bold">Game Online</h3>
+      <p class="mt-2 text-slate-600">Phát triển và phát hành các tựa game MMORPG, mobile cho thị trường Việt Nam.</p>
+    </article>
+    <article class="group rounded-xl border border-slate-200 p-6 transition hover:-translate-y-1 hover:shadow-xl">
+      <div class="grid h-12 w-12 place-items-center rounded-xl bg-brand text-white"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/></svg></div>
+      <h3 class="mt-5 font-display text-lg font-bold">Cloud & Hosting</h3>
+      <p class="mt-2 text-slate-600">Hạ tầng máy chủ, cloud server ổn định, hỗ trợ kỹ thuật 24/7.</p>
+    </article>
+    <article class="group rounded-xl border border-slate-200 p-6 transition hover:-translate-y-1 hover:shadow-xl">
+      <div class="grid h-12 w-12 place-items-center rounded-xl bg-brand text-white"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m3 11 18-5v12L3 14v-3zM11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></div>
+      <h3 class="mt-5 font-display text-lg font-bold">Quảng cáo trực tuyến</h3>
+      <p class="mt-2 text-slate-600">Đối tác chính thức Google & Facebook, tối ưu chiến dịch đa nền tảng.</p>
+    </article>
+    <article class="group rounded-xl border border-slate-200 p-6 transition hover:-translate-y-1 hover:shadow-xl">
+      <div class="grid h-12 w-12 place-items-center rounded-xl bg-brand text-white"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg></div>
+      <h3 class="mt-5 font-display text-lg font-bold">AI Lab</h3>
+      <p class="mt-2 text-slate-600">Nghiên cứu và ứng dụng trí tuệ nhân tạo vào sản phẩm và vận hành.</p>
+    </article>
+  </div>
+</section>
+
+<!-- Games (live: GET /api/sites/active, excluding siteId 5) -->
+<section id="games" class="bg-navy py-24 text-white">
+  <div class="mx-auto max-w-site px-4 md:px-8">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p class="font-display text-sm font-semibold uppercase tracking-[.2em] text-sky">Games</p>
+        <h2 class="mt-3 font-display text-3xl font-extrabold uppercase md:text-5xl">Game đang phát hành</h2>
+      </div>
+      <a href="#" class="inline-flex h-11 items-center gap-2 rounded-full border border-white/30 px-5 font-semibold hover:bg-white/10 transition">Tất cả game <span aria-hidden="true">→</span></a>
+    </div>
+    <ul id="game-grid" class="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3"><li class="text-slate-400">Đang tải…</li></ul>
+  </div>
+</section>
+<script>
+(async () => {
+  const grid = document.getElementById('game-grid');
+  const ok = u => /^https?:\/\/[^/]+\.[^/]+/.test(u || '');   // sandbox has junk like "https:///jjj/android"
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  try {
+    // snapshot of GET /api/sites/active (file:// can't fetch: API has no CORS for it; real app fetches server-side)
+    const data = [{"id": 52, "name": "ADNX", "logoUrl": null, "domain": "https://adnx.vn/", "description": null, "linkAndroid": null, "linkIos": null, "linkPc": null}, {"id": 5, "name": "Efun Corp", "logoUrl": "https://cdn-img.efun.com.vn/efun-image/web-news/efun/logo.png", "domain": "https://efun.vn/", "description": null, "linkAndroid": null, "linkIos": null, "linkPc": null}, {"id": 51, "name": "Phong Thần Thiên Hạ", "logoUrl": "https://cdn-img.efun.com.vn/efun-image/web-news/phong-than/logo-ptth.png", "domain": "https://google.comaa", "description": null, "linkAndroid": "https://apps.apple.com/vn/app/id6792257599", "linkIos": "https://apps.apple.com/vn/app/id6792257599", "linkPc": "https://apps.apple.com/vn/app/id6792257599"}, {"id": 17, "name": "Tình Thiên Hạ 1", "logoUrl": null, "domain": "https://tinhthienha1.adnxgames.vn/", "description": "Dòng game nhập vai Võ Lâm do ADNX phát hành, nơi 10 môn phái tranh hùng, kỹ năng cực kỳ đa dạng, hệ thống giao dịch tự do, chế độ auto 4.0 giúp cày cấp nhẹ nhàng.  Tải ngay Android / iOS trên Goole play và App Store", "linkAndroid": "https://play.google.com/store/apps/details?id=vn.adnx.tth", "linkIos": "https://apps.apple.com/vn/app/t%C3%ACnh-thi%C3%AAn-h%E1%BA%A1-1-adnx/id6740604263", "linkPc": null}, {"id": 19, "name": "Huyền Thoại Võ Lâm Truyền Kỳ 1", "logoUrl": "https://id.efun.vn/images/games/jx1_logo.png", "domain": "https://jx1-sandbox.efun.vn/", "description": null, "linkAndroid": "https:///jjj/android", "linkIos": "https:///jjj/ios", "linkPc": null}, {"id": 16, "name": "Chinh Đồ Origin", "logoUrl": "https://cdn-img.efun.com.vn/efun-image/web-news/cdo/logo-icon-2.png", "domain": "https://cdo-sandbox.efun.vn/", "description": "Chinh Đồ Origin - Tái Hiện Nguyên Bản Trên Mobile", "linkAndroid": "https://play.google.com/store/apps/details?id=com.efuncorp.cdo1", "linkIos": "https://apps.apple.com/us/app/th%E1%BA%ADp-qu%E1%BB%91c-tranh-h%C3%B9ng-efun/id6478114460", "linkPc": "https://cdn.taigame.chinhdo.efun.mobi/ChinhDoOrigin_04112026.exe"}, {"id": 10, "name": "Chinh Đồ 2", "logoUrl": "https://id.efun.vn/images/games/cdo2_logo.png", "domain": "https://cdo2.efun.vn/", "description": "Chinh Đồ 2 Origin - Kiếm Sắc Tung Hoành Vạn Lý Xưng Vương - Chinh Đồ Tái Khởi Mộng Đế Vương", "linkAndroid": "/android", "linkIos": "/ios", "linkPc": null}, {"id": 6, "name": "Kundun Chúa tể bóng tối", "logoUrl": "https://cdn-img.efun.com.vn/efun-image/web-news/kundun/logo-kundun.png", "domain": "https://kundun-sandbox.efun.vn/", "description": "Trang tin tức game Kundun Online - EfunVN", "linkAndroid": "https://play.google.com/store/apps/details?id=vn.mu.kynguyenbongtoi&pli=1", "linkIos": "https://kundun.efun.vn/ios", "linkPc": null}];
+    const games = data.filter(s => s.id !== 5);
+    grid.innerHTML = games.map(s => {
+      const links = [['Android', s.linkAndroid], ['iOS', s.linkIos], ['PC', s.linkPc]].filter(([, u]) => ok(u));
+      return `<li class="group flex flex-col rounded-2xl border border-white/10 bg-white/5 p-6 transition hover:-translate-y-1 hover:border-blue hover:bg-white/10">
+        <div class="flex items-center gap-4">
+          <div class="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl ${s.logoUrl ? 'bg-white/10' : 'bg-brand'}">
+            ${s.logoUrl ? `<img src="${esc(s.logoUrl)}" alt="" width="64" height="64" loading="lazy" class="h-full w-full object-contain">`
+                        : `<span class="font-display text-2xl font-bold">${esc(s.name[0])}</span>`}
+          </div>
+          <h3 class="font-display text-lg font-bold leading-snug">${esc(s.name)}</h3>
+        </div>
+        <p class="mt-4 line-clamp-2 flex-1 text-sm text-slate-300">${esc(s.description || 'Đang cập nhật mô tả.')}</p>
+        <div class="mt-5 flex flex-wrap items-center gap-2 text-sm">
+          ${ok(s.domain) ? `<a href="${esc(s.domain)}" target="_blank" rel="noopener" class="inline-flex h-10 items-center rounded-full bg-brand px-4 font-semibold hover:brightness-110">Trang chủ game</a>` : ''}
+          ${links.map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" class="inline-flex h-10 items-center rounded-full border border-white/20 px-3 hover:bg-white/10">${l}</a>`).join('')}
+        </div>
+      </li>`;
+    }).join('') || '<li class="text-slate-400">Chưa có game nào.</li>';
+  } catch { grid.innerHTML = '<li class="text-slate-400">Không tải được danh sách game.</li>'; }
+})();
+</script>
+
+<!-- News -->
+<section id="news" class="bg-slate-100 py-24">
+  <div class="mx-auto max-w-site px-4 md:px-8">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p class="font-display text-sm font-semibold uppercase tracking-[.2em] text-blue">Tin tức & Sự kiện</p>
+        <h2 class="mt-3 font-display text-3xl font-extrabold uppercase md:text-5xl">Điểm tin Efun</h2>
+      </div>
+      <a href="#" class="inline-flex h-11 items-center gap-2 rounded-full border border-slate-300 px-5 font-semibold hover:border-primary hover:text-primary transition">Xem tất cả <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="mt-12 grid gap-6 md:grid-cols-3">
+      <!-- data: pm-news-cms siteId=5 -->
+      <a href="#" class="group overflow-hidden rounded-xl bg-white shadow-sm transition hover:shadow-xl">
+        <div class="relative aspect-video overflow-hidden bg-brand"><img src="https://cdn-img.efun.com.vn/efun-image/web-news/efun/logo.png" alt="" width="96" height="96" class="absolute inset-0 m-auto h-24 w-24 opacity-40 transition group-hover:scale-110"></div>
+        <div class="p-6">
+          <div class="flex items-center gap-3 text-sm"><span class="rounded-full bg-primary/10 px-3 py-1 font-medium text-primary">Tin tức</span><time datetime="2026-03-18" class="text-slate-500">18/03/2026</time></div>
+          <h3 class="mt-4 font-display text-lg font-bold leading-snug group-hover:text-primary transition">Giải đấu Công Thành Chiến mùa 8 - Tổng giải thưởng 500 triệu</h3>
+          <p class="mt-2 line-clamp-2 text-slate-600">Giải đấu Công Thành Chiến lớn nhất năm sắp khởi tranh với tổng giải thưởng lên đến 500 triệu đồng...</p>
+        </div>
+      </a>
+      <a href="#" class="group overflow-hidden rounded-xl bg-white shadow-sm transition hover:shadow-xl">
+        <div class="relative aspect-video overflow-hidden bg-brand"><img src="https://cdn-img.efun.com.vn/efun-image/web-news/efun/logo.png" alt="" width="96" height="96" class="absolute inset-0 m-auto h-24 w-24 opacity-40 transition group-hover:scale-110"></div>
+        <div class="p-6">
+          <div class="flex items-center gap-3 text-sm"><span class="rounded-full bg-primary/10 px-3 py-1 font-medium text-primary">Tin tức</span><time datetime="2024-05-10" class="text-slate-500">10/05/2024</time></div>
+          <h3 class="mt-4 font-display text-lg font-bold leading-snug group-hover:text-primary transition">Hệ thống VIP trong Chiến Binh Devias: Có thực sự gây mất cân bằng?</h3>
+          <p class="mt-2 line-clamp-2 text-slate-600">Phân tích chuyên sâu về chỉ số thẻ VIP, khẳng định tính công bằng của tựa game trước nhiều tin đồn.</p>
+        </div>
+      </a>
+      <a href="#" class="group overflow-hidden rounded-xl bg-white shadow-sm transition hover:shadow-xl">
+        <div class="relative aspect-video overflow-hidden bg-brand"><img src="https://cdn-img.efun.com.vn/efun-image/web-news/efun/logo.png" alt="" width="96" height="96" class="absolute inset-0 m-auto h-24 w-24 opacity-40 transition group-hover:scale-110"></div>
+        <div class="p-6">
+          <div class="flex items-center gap-3 text-sm"><span class="rounded-full bg-primary/10 px-3 py-1 font-medium text-primary">Hướng dẫn</span><time datetime="2024-05-09" class="text-slate-500">09/05/2024</time></div>
+          <h3 class="mt-4 font-display text-lg font-bold leading-snug group-hover:text-primary transition">Hướng dẫn tải và cài đặt nhanh Chiến Binh Devias trên PC và Mobile</h3>
+          <p class="mt-2 line-clamp-2 text-slate-600">Chi tiết các bước cài đặt Chiến Binh Devias trên hai nền tảng phổ biến nhất hiện nay.</p>
+        </div>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- Careers teaser -->
+<section id="careers" class="mx-auto max-w-site px-4 py-24 md:px-8">
+  <div class="grid gap-12 lg:grid-cols-[1fr_1.4fr]">
+    <div>
+      <p class="font-display text-sm font-semibold uppercase tracking-[.2em] text-blue">Tuyển dụng</p>
+      <h2 class="mt-3 font-display text-3xl font-extrabold uppercase md:text-5xl">Cùng Efun <span class="text-primary">Crazy Thinking</span></h2>
+      <p class="mt-5 text-lg text-slate-600">Môi trường trẻ, sản phẩm thật với hàng trăm nghìn người dùng. Chúng tôi tìm những người dám nghĩ khác.</p>
+      <a href="#" class="mt-8 inline-flex h-12 items-center rounded-full bg-brand px-7 font-semibold text-white shadow-lg shadow-blue/30 hover:brightness-110 transition">Xem tất cả vị trí</a>
+    </div>
+    <ul class="space-y-4">
+      <!-- data: mock (jobs API not deployed) -->
+      <li><a href="#" class="group flex flex-col gap-3 rounded-xl border border-slate-200 p-5 transition hover:border-primary hover:shadow-lg sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-blue">Kỹ thuật</span>
+          <h3 class="mt-1 font-display text-lg font-bold group-hover:text-primary transition">Web Developer (ReactJS)</h3>
+          <p class="mt-1 text-sm text-slate-500">15 – 25 triệu · SL: 2 · Hạn: 31/12/2026</p>
+        </div>
+        <div class="flex gap-2 text-sm"><span class="rounded-full bg-slate-100 px-3 py-1">Full-time</span><span class="rounded-full bg-slate-100 px-3 py-1">Hà Nội</span></div>
+      </a></li>
+      <li><a href="#" class="group flex flex-col gap-3 rounded-xl border border-slate-200 p-5 transition hover:border-primary hover:shadow-lg sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-blue">Game</span>
+          <h3 class="mt-1 font-display text-lg font-bold group-hover:text-primary transition">Game Operator</h3>
+          <p class="mt-1 text-sm text-slate-500">Thỏa thuận · SL: 3 · Hạn: 15/01/2027</p>
+        </div>
+        <div class="flex gap-2 text-sm"><span class="rounded-full bg-slate-100 px-3 py-1">Full-time</span><span class="rounded-full bg-slate-100 px-3 py-1">Hà Nội</span></div>
+      </a></li>
+      <li><a href="#" class="group flex flex-col gap-3 rounded-xl border border-slate-200 p-5 transition hover:border-primary hover:shadow-lg sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-blue">Marketing</span>
+          <h3 class="mt-1 font-display text-lg font-bold group-hover:text-primary transition">Thực tập sinh Performance Marketing</h3>
+          <p class="mt-1 text-sm text-slate-500">3 – 5 triệu · SL: 2 · Hạn: 20/01/2027</p>
+        </div>
+        <div class="flex gap-2 text-sm"><span class="rounded-full bg-slate-100 px-3 py-1">Thực tập</span><span class="rounded-full bg-slate-100 px-3 py-1">Hà Nội</span></div>
+      </a></li>
+    </ul>
+  </div>
+</section>
+
+<!-- Partners marquee -->
+<section aria-label="Đối tác" class="border-y border-slate-200 py-10 overflow-hidden">
+  <div class="marquee flex w-max gap-16 font-display text-2xl font-bold text-slate-300">
+    <span>Google</span><span>Facebook</span><span>TikTok</span><span>AWS</span><span>VNPAY</span><span>Viettel</span><span>FPT</span><span>Zalo</span>
+    <span aria-hidden="true">Google</span><span aria-hidden="true">Facebook</span><span aria-hidden="true">TikTok</span><span aria-hidden="true">AWS</span><span aria-hidden="true">VNPAY</span><span aria-hidden="true">Viettel</span><span aria-hidden="true">FPT</span><span aria-hidden="true">Zalo</span>
+  </div>
+</section>
+
+<!-- CTA band -->
+<section class="mx-auto max-w-site px-4 py-24 md:px-8">
+  <div class="relative overflow-hidden rounded-3xl bg-brand px-8 py-16 text-center text-white md:py-20">
+    <div aria-hidden="true" class="absolute -right-20 -top-20 h-72 w-72 rounded-full bg-white/10"></div>
+    <h2 class="relative font-display text-3xl font-extrabold uppercase md:text-5xl">Không giới hạn. Không điểm dừng.</h2>
+    <p class="relative mx-auto mt-4 max-w-2xl text-lg text-white/90">Bạn có ý tưởng hợp tác hoặc cần giải pháp? Đội ngũ Efun luôn sẵn sàng.</p>
+    <div class="relative mt-8 flex flex-wrap justify-center gap-3">
+      <a href="tel:1900988961" class="inline-flex h-12 items-center rounded-full bg-white px-7 font-semibold text-deep hover:bg-sky transition">Gọi 1900 988961</a>
+      <a href="mailto:support@efun.vn" class="inline-flex h-12 items-center rounded-full border border-white/60 px-7 font-semibold hover:bg-white/10 transition">support@efun.vn</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- Footer -->
+<footer class="bg-navy text-slate-300">
+  <div class="mx-auto grid max-w-site gap-10 px-4 py-16 md:grid-cols-[1.5fr_1fr_1fr] md:px-8">
+    <div>
+      <a href="#" class="flex items-center gap-2">
+        <img src="https://cdn-img.efun.com.vn/efun-image/web-news/efun/logo.png" alt="" width="40" height="40" class="h-10 w-10">
+        <span class="font-display text-2xl font-bold text-white">eFun<span class="text-blue">Corp</span></span>
+      </a>
+      <address class="mt-6 space-y-2 not-italic text-sm leading-relaxed">
+        <p>Phát hành bởi <strong class="text-white">Efun Corp</strong></p>
+        <p>Hotline: <a href="tel:1900988961" class="text-white hover:text-sky">1900 988961</a></p>
+        <p>Email: <a href="mailto:support@efun.vn" class="text-white hover:text-sky">support@efun.vn</a></p>
+        <p>Người chịu trách nhiệm nội dung: Ông Nguyễn Văn Hiển</p>
+        <p>Địa chỉ: Số 10-16A8 làng Việt Kiều Châu Âu, phường Hà Đông, Tp Hà Nội</p>
+      </address>
+    </div>
+    <nav aria-label="Công ty">
+      <h2 class="font-display text-sm font-semibold uppercase tracking-wider text-white">Công ty</h2>
+      <ul class="mt-4 space-y-3 text-sm"><li><a href="#" class="hover:text-sky">Về chúng tôi</a></li><li><a href="#" class="hover:text-sky">Dịch vụ</a></li><li><a href="#" class="hover:text-sky">Tuyển dụng</a></li></ul>
+    </nav>
+    <nav aria-label="Hỗ trợ">
+      <h2 class="font-display text-sm font-semibold uppercase tracking-wider text-white">Hỗ trợ</h2>
+      <ul class="mt-4 space-y-3 text-sm"><li><a href="#" class="hover:text-sky">Tin tức</a></li><li><a href="#" class="hover:text-sky">Liên hệ</a></li><li><a href="#" class="hover:text-sky">Điều khoản dịch vụ & Chính sách bảo mật</a></li></ul>
+    </nav>
+  </div>
+  <div class="border-t border-white/10 py-6 text-center text-xs text-slate-500">© 2026 Efun Corp. All rights reserved.</div>
+</footer>
+</body>
+</html>
