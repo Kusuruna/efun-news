@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutUsRouteImport } from './routes/about-us'
 import { Route as ContactUsRouteImport } from './routes/contact-us'
 import { Route as GamesRouteImport } from './routes/games'
+import { Route as ImgRouteImport } from './routes/img'
 import { Route as ServiceRouteImport } from './routes/service'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as CareersIndexRouteImport } from './routes/careers.index'
@@ -38,6 +39,11 @@ const ContactUsRoute = ContactUsRouteImport.update({
 const GamesRoute = GamesRouteImport.update({
   id: '/games',
   path: '/games',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImgRoute = ImgRouteImport.update({
+  id: '/img',
+  path: '/img',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ServiceRoute = ServiceRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/about-us': typeof AboutUsRoute
   '/contact-us': typeof ContactUsRoute
   '/games': typeof GamesRoute
+  '/img': typeof ImgRoute
   '/service': typeof ServiceRoute
   '/terms': typeof TermsRoute
   '/careers/$slug': typeof CareersSlugRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/about-us': typeof AboutUsRoute
   '/contact-us': typeof ContactUsRoute
   '/games': typeof GamesRoute
+  '/img': typeof ImgRoute
   '/service': typeof ServiceRoute
   '/terms': typeof TermsRoute
   '/careers/$slug': typeof CareersSlugRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/about-us': typeof AboutUsRoute
   '/contact-us': typeof ContactUsRoute
   '/games': typeof GamesRoute
+  '/img': typeof ImgRoute
   '/service': typeof ServiceRoute
   '/terms': typeof TermsRoute
   '/careers/$slug': typeof CareersSlugRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/about-us'
     | '/contact-us'
     | '/games'
+    | '/img'
     | '/service'
     | '/terms'
     | '/careers/$slug'
@@ -127,6 +137,7 @@ export interface FileRouteTypes {
     | '/about-us'
     | '/contact-us'
     | '/games'
+    | '/img'
     | '/service'
     | '/terms'
     | '/careers/$slug'
@@ -139,6 +150,7 @@ export interface FileRouteTypes {
     | '/about-us'
     | '/contact-us'
     | '/games'
+    | '/img'
     | '/service'
     | '/terms'
     | '/careers/$slug'
@@ -152,6 +164,7 @@ export interface RootRouteChildren {
   AboutUsRoute: typeof AboutUsRoute
   ContactUsRoute: typeof ContactUsRoute
   GamesRoute: typeof GamesRoute
+  ImgRoute: typeof ImgRoute
   ServiceRoute: typeof ServiceRoute
   TermsRoute: typeof TermsRoute
   CareersSlugRoute: typeof CareersSlugRoute
@@ -188,6 +201,13 @@ declare module '@tanstack/react-router' {
       path: '/games'
       fullPath: '/games'
       preLoaderRoute: typeof GamesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/img': {
+      id: '/img'
+      path: '/img'
+      fullPath: '/img'
+      preLoaderRoute: typeof ImgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/service': {
@@ -240,6 +260,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutUsRoute: AboutUsRoute,
   ContactUsRoute: ContactUsRoute,
   GamesRoute: GamesRoute,
+  ImgRoute: ImgRoute,
   ServiceRoute: ServiceRoute,
   TermsRoute: TermsRoute,
   CareersSlugRoute: CareersSlugRoute,

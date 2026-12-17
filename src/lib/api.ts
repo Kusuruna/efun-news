@@ -28,6 +28,19 @@ const clean = (html: string | null | undefined) =>
     allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img', 'figure', 'figcaption', 'iframe']),
     allowedAttributes: { ...sanitizeHtml.defaults.allowedAttributes, '*': ['style'], iframe: ['src', 'width', 'height', 'allowfullscreen'] },
     allowedIframeHostnames: ['www.youtube.com', 'www.facebook.com'],
+    // whitelist inline styles: no position/z-index/inset → CMS HTML can't overlay the page (UI redress)
+    allowedStyles: {
+      '*': {
+        'text-align': [/^(left|right|center|justify)$/],
+        color: [/^#[0-9a-f]{3,8}$/i, /^rgba?\([\d\s.,%]+\)$/i],
+        'background-color': [/^#[0-9a-f]{3,8}$/i, /^rgba?\([\d\s.,%]+\)$/i],
+        'font-weight': [/^(normal|bold|[1-9]00)$/],
+        'font-style': [/^(normal|italic)$/],
+        'text-decoration': [/^(none|underline|line-through)$/],
+        width: [/^\d+(px|%)$/],
+        height: [/^\d+(px|%)$/],
+      },
+    },
   })
 
 const emptyPage = <T,>(limit: number): Page<T> => ({ data: [], meta: { total: 0, page: 1, limit, totalPages: 0 } })

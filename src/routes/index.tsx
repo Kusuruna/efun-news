@@ -1,10 +1,10 @@
-import { Suspense, lazy } from 'react'
-import { ClientOnly, Link, createFileRoute } from '@tanstack/react-router'
-import type { Game } from '~/lib/types'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { PILLARS } from '~/lib/content'
-import { GameCard, Heading, JobCard, NewsCard, btnGhost, btnPrimary } from '~/components/ui'
+import { Heading, OrbitPoster, JobCard, NewsCard, btnGhost, btnPrimary } from '~/components/ui'
 import { CONTACT, LOGO_MARK } from '~/components/layout'
 import { getArticles, getGames, getJobs } from '~/lib/api'
+import type { Game } from '~/lib/types'
 
 export const Route = createFileRoute('/')({
   loader: async () => {
@@ -16,15 +16,140 @@ export const Route = createFileRoute('/')({
 
 const GamesOrbit3D = lazy(() => import('~/components/games-orbit-3d'))
 
-const GameGrid = ({ games }: { games: Game[] }) => (
-  <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{games.map((g) => <GameCard key={g.id} g={g} />)}</ul>
-)
+// Poster on SSR / no-JS (links stay crawlable); the three.js chunk is only fetched once the section is near the viewport.
+function LazyOrbit({ games }: { games: Game[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: '800px 0px' })
+    io.observe(ref.current!)
+    return () => io.disconnect()
+  }, [])
+  const poster = <OrbitPoster games={games} />
+  return <div ref={ref}>{near ? <Suspense fallback={poster}><GamesOrbit3D games={games} /></Suspense> : poster}</div>
+}
+
+// Faded artwork of the 2 lead games bleeding in from the left/right edges (VNG "Your Adventure" style). Video on desktop, still image on mobile.
+// [webm (~1MB), mp4 fallback, poster] — muted (picture only), poster shows instantly / under reduced motion
+const CDN = 'https://cdn-img.efun.com.vn/efun-image/web-news'
+const GAME_ART = [
+  [`${CDN}/efun/bg-loop.webm`, 'https://sukien.efun.vn/jx1/video/bg-loop.mp4', `${CDN}/jx1/jx1-efun-bg.jpg`], // left: JX1
+  [`${CDN}/efun/1104.webm`, 'https://id.efun.vn/video/2026/1104.mp4?v=2', `${CDN}/cdo/cdo-efun-bg.jpg`], // right: CĐO
+]
+function GameArt() {
+  return GAME_ART.map(([webm, mp4, poster], k) => <ArtVideo key={webm} webm={webm} mp4={mp4} poster={poster} right={k > 0} />)
+}
+
+// desktop: only fetch + play while on screen, pause off-screen. Mobile never loads the video, just the poster.
+function ArtVideo({ webm, mp4, poster, right }: { webm: string; mp4: string; poster: string; right: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const v = ref.current
+    // poster only (old still image) on mobile / tablet (< lg) and when the OS asks for reduced motion
+    if (!v || !matchMedia('(min-width: 1024px)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return v.pause()
+      if (!v.src) v.src = v.canPlayType('video/webm; codecs="vp9"') ? webm : mp4
+      v.muted = true // React doesn't apply the `muted` prop on hydration (react#10389); unmuted autoplay gets blocked
+      v.play().catch((err) => console.warn('[game-art] video not playing, poster stays:', v.src, err)) // poster stays
+    })
+    io.observe(v)
+    return () => io.disconnect()
+  }, [webm, mp4])
+  return (
+    <video
+      ref={ref}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      preload="none"
+      aria-hidden
+      className={`game-art pointer-events-none absolute top-1/4 h-3/4 w-[42vw] object-cover ${right ? 'game-art--r right-0' : 'left-0'}`}
+    />
+  )
+}
+
+// mouse parallax: art drifts a few px opposite the pointer (CSS var read by .game-art)
+const parallax = (e: React.PointerEvent<HTMLElement>) => {
+  const r = e.currentTarget.getBoundingClientRect()
+  e.currentTarget.style.setProperty('--mx', String((e.clientX - r.left) / r.width - 0.5))
+  e.currentTarget.style.setProperty('--my', String((e.clientY - r.top) / r.height - 0.5))
+}
+
+// ponytail: mock names until the partner list is confirmed; swap each for { name, logo } + <img alt={name}> then
+const PARTNERS = ['Garena', 'Efun', 'MBox', 'Google', 'Facebook', 'TikTok', 'AWS', 'Zalopay', 'Apple Store', 'Google Play']
+
+// "Khám phá" characters, back row first (later ones paint on top). cls = position + size (md+ only; hidden on phones).
+// JX1 art: transparent PNG cut-outs (figure sits in the right of the canvas) → left side, facing the centre.
+// efun/*.jpg: black background → `lighten` blend melts the black into the navy without re-exporting the files.
+const CHAR_CDN = 'https://cdn-img.efun.com.vn/efun-image/web-news'
+const CHARACTERS = [
+  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per9.png`, cls: 'left-[3%] bottom-[30%] w-[24%]' },
+  { src: `${CHAR_CDN}/efun/Quạt.jpg`, cls: 'right-[4%] bottom-[30%] w-[16%] mix-blend-lighten' },
+  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per7.png`, cls: 'left-[16%] bottom-[12%] w-[26%]' },
+  { src: `${CHAR_CDN}/efun/Trường.jpg`, cls: 'right-[18%] bottom-[11%] w-[19%] mix-blend-lighten' },
+  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per11.png`, cls: '-left-[6%] -bottom-[4%] w-[36%]' },
+  { src: `${CHAR_CDN}/efun/AOO.jpg`, cls: '-right-[1%] -bottom-[4%] w-[27%] mix-blend-lighten' },
+]
 
 const STATS = [
   ['Người dùng', '480K+'],
   ['Khách hàng', '968'],
   ['Hài lòng', '99%'],
 ]
+
+// Khám phá → games hand-off: the big Efun mark rides the scroll down into the games orbit, shrinking onto the
+// orbit's centre logo ([data-orbit-logo], kept pinned to the 3D logo). While it travels <html data-orbit-pending>
+// keeps the orbit collapsed; on landing it swaps for the 3D logo on the same pixels and the orbit unfolds
+// (games-orbit-3d Intro). Before JS / under reduced motion nothing is pending: logo sits at its start spot (cropped).
+const EXPLORE_LOGO = 'pointer-events-none absolute -bottom-[38%] left-1/2 aspect-square w-[min(110vw,760px)] -translate-x-1/2'
+function ExploreLogo() {
+  const anchor = useRef<HTMLDivElement>(null)
+  const logo = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let raf = 0
+    const update = () => {
+      raf = 0
+      const a = anchor.current!.getBoundingClientRect()
+      const section = anchor.current!.parentElement!.getBoundingClientRect()
+      const t = document.querySelector('[data-orbit-logo]')?.getBoundingClientRect()
+      if (!t) return
+      // 0 while Khám phá's bottom is at/below the viewport bottom → 1 when the orbit logo reaches mid-viewport
+      const p = Math.min(1, Math.max(0, (innerHeight - section.bottom) / (innerHeight / 2 + t.top + t.height / 2 - section.bottom)))
+      const e = p * p * (3 - 2 * p) // smoothstep
+      const img = logo.current!
+      img.style.transform = `translate(${(t.left - a.left) * e}px, ${(t.top - a.top) * e}px) scale(${1 + (t.width / a.width - 1) * e})`
+      img.style.filter = `drop-shadow(0 0 80px rgba(63,169,224,${0.55 * (1 - e)}))` // glow fades: the 3D logo has none
+      img.style.opacity = e < 1 ? '1' : '0' // landed: the 3D logo takes over on the same spot
+      document.documentElement.toggleAttribute('data-orbit-pending', e < 1)
+    }
+    const onScroll = () => (raf ||= requestAnimationFrame(update))
+    update()
+    addEventListener('scroll', onScroll, { passive: true })
+    addEventListener('resize', onScroll)
+    return () => {
+      cancelAnimationFrame(raf)
+      document.documentElement.removeAttribute('data-orbit-pending')
+      removeEventListener('scroll', onScroll)
+      removeEventListener('resize', onScroll)
+    }
+  }, [])
+  return (
+    <>
+      <div ref={anchor} aria-hidden className={`invisible ${EXPLORE_LOGO}`} />
+      <img
+        ref={logo}
+        src={LOGO_MARK}
+        alt=""
+        width={600}
+        height={600}
+        className={`${EXPLORE_LOGO} origin-top-left drop-shadow-[0_0_80px_rgba(63,169,224,.55)] will-change-transform`}
+      />
+    </>
+  )
+}
 
 function Home() {
   const { news, games, jobs } = Route.useLoaderData() // jobs is [] when CAREERS_ENABLED=false
@@ -62,6 +187,40 @@ function Home() {
         </dl>
       </section>
 
+      {/* "Khám phá": the Efun mark is the planet rising from the bottom edge (cropped), characters around it.
+          On scroll it shrinks into the next section, where the same mark sits at the centre of the games orbit. */}
+      {/* one navy backdrop for both sections (no seam); the logo overflows Khám phá into the games section */}
+      <div className="bg-navy">
+      <section className="relative flex min-h-[720px] flex-col items-center overflow-x-clip px-4 pt-24 text-center text-white motion-reduce:overflow-hidden md:min-h-[860px]">
+        <p className="eyebrow relative text-sky">Crazy Thinking</p>
+        <h2 className="relative mt-4 font-display text-5xl leading-none font-extrabold uppercase md:text-7xl">
+          Khám phá <span className="text-brand">Efun Corp</span>
+        </h2>
+        <p className="relative mt-6 max-w-xl text-lg text-slate-300">
+          Công Ty Cổ Phần Efun là đối tác cùng phát triển các hệ thống nền của các trò chơi trực tuyến với nhiều công ty lớn trên thế giới.
+        </p>
+        <ExploreLogo />
+        {CHARACTERS.map(({ src, cls }) => (
+          <img key={src} src={src} alt="" loading="lazy" decoding="async" className={`pointer-events-none absolute hidden h-auto md:block ${cls}`} />
+        ))}
+      </section>
+
+      {games.length > 0 && (
+        <section className="relative overflow-hidden py-24 text-white" onPointerMove={parallax}>
+          {/* depth lighting: blue core light behind the orbit + dark vignette at the edges; top faded out so it joins Khám phá */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,transparent,#000_30%)] bg-[radial-gradient(ellipse_40%_45%_at_50%_62%,rgba(63,169,224,.35),transparent_70%),radial-gradient(ellipse_70%_60%_at_50%_100%,rgba(30,90,180,.35),transparent_70%),radial-gradient(ellipse_at_center,transparent_45%,rgba(2,8,24,.6))]" />
+          <GameArt />
+          <div className="relative mx-auto max-w-site px-4 md:px-8">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <Heading eyebrow="Games" title="Game đang phát hành" dark />
+              <Link to="/games" className="inline-flex h-11 items-center rounded-full border border-white/30 px-5 font-semibold transition hover:bg-white/10">Tất cả game →</Link>
+            </div>
+            <LazyOrbit games={games} />
+          </div>
+        </section>
+      )}
+      </div>
+
       <section className="mx-auto max-w-site px-4 py-24 md:px-8">
         <Heading eyebrow="Lĩnh vực hoạt động" title="Bốn trụ cột của Efun" />
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -75,23 +234,6 @@ function Home() {
         </div>
       </section>
 
-      {games.length > 0 && (
-        <section className="bg-navy py-24 text-white">
-          <div className="mx-auto max-w-site px-4 md:px-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <Heading eyebrow="Games" title="Game đang phát hành" dark />
-              <Link to="/games" className="inline-flex h-11 items-center rounded-full border border-white/30 px-5 font-semibold transition hover:bg-white/10">Tất cả game →</Link>
-            </div>
-            {/* 3D orbit on the client; the plain grid is the SSR/no-JS fallback (keeps links crawlable) */}
-            <ClientOnly fallback={<GameGrid games={games} />}>
-              <Suspense fallback={<GameGrid games={games} />}>
-                <GamesOrbit3D games={games} />
-              </Suspense>
-            </ClientOnly>
-          </div>
-        </section>
-      )}
-
       {news.length > 0 && (
         <section className="bg-slate-100 py-24">
           <div className="mx-auto max-w-site px-4 md:px-8">
@@ -103,6 +245,23 @@ function Home() {
           </div>
         </section>
       )}
+
+      <section aria-label="Đối tác" className="overflow-hidden border-t border-slate-200 bg-white py-20">
+        <div className="text-center"><Heading eyebrow="Partners" title="Đối tác" /></div>
+        {/* list twice + per-item padding (not gap) so -50% lands exactly on the copy: seamless loop; pauses on hover.
+            mask on a static wrapper (not the moving list) fades the edges instead of a hard crop */}
+        <div className="mt-12 motion-safe:[mask-image:linear-gradient(to_right,transparent,#000_10%,#000_90%,transparent)]">
+          <ul className="marquee flex w-max">
+            {[...PARTNERS, ...PARTNERS].map((p, k) => (
+              <li key={k} aria-hidden={k >= PARTNERS.length || undefined} className="pr-5">
+                <div className="grid h-20 w-44 place-items-center rounded-xl border border-slate-200 bg-slate-50 font-display text-lg font-bold text-slate-500 transition duration-200 hover:border-blue/50 hover:bg-white hover:text-primary hover:shadow-lg hover:shadow-blue/10">
+                  {p}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
       {jobs.length > 0 && (
         <section className="mx-auto grid max-w-site gap-12 px-4 py-24 md:px-8 lg:grid-cols-[1fr_1.4fr]">

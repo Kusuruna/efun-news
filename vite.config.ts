@@ -5,6 +5,6 @@ import tailwindcss from '@tailwindcss/vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 
 export default defineConfig({
-  server: { port: 3000 },
+  server: { port: 3000, allowedHosts: ['.trycloudflare.com'] }, // quick-tunnel previews
   plugins: [tsconfigPaths(), tailwindcss(), tanstackStart(), viteReact()],
 })
