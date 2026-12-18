@@ -125,6 +125,7 @@ function Orbit({ games, drag, stage, intro }: { games: Game[]; drag: Drag; stage
   const items = useRef<(THREE.Group | null)[]>([])
   const imgs = useRef<(THREE.Mesh | null)[]>([])
   const fronts = useRef<number[]>([])
+  const pops = useRef<number[]>([]) // per-icon hover scale, eased toward 1.15 / 1
   const ring = useRef<THREE.Mesh>(null)
   const [hovered, setHovered] = useState<number | null>(null)
   const v = new THREE.Vector3()
@@ -154,7 +155,8 @@ function Orbit({ games, drag, stage, intro }: { games: Game[]; drag: Drag; stage
       o.position.set(Math.sin(a) * R * q, 0, Math.cos(a) * R * q)
       const front = (o.getWorldPosition(v).z / R + 1) / 2 // 0 (behind) .. 1 (front)
       fronts.current[k] = front
-      o.scale.setScalar(Math.max(1e-4, q * (0.75 + 0.25 * front) * (hovered === k ? 1.1 : 1)))
+      const pop = (pops.current[k] = reduced ? (hovered === k ? 1.15 : 1) : THREE.MathUtils.damp(pops.current[k] ?? 1, hovered === k ? 1.15 : 1, 12, dt))
+      o.scale.setScalar(Math.max(1e-4, q * (0.75 + 0.25 * front) * pop))
       const m = imgs.current[k]?.material as THREE.Material | undefined
       if (m) m.opacity = clamp01(q) * (0.35 + 0.65 * front)
     })
@@ -211,7 +213,7 @@ function Orbit({ games, drag, stage, intro }: { games: Game[]; drag: Drag; stage
                 </SkipOnError>
                 {hovered === k && (
                   <Html center position={[0, -ICON / 2 - 0.35, 0]} pointerEvents="none">
-                    <span className="block w-40 text-center text-xs font-semibold text-white">{game.name}</span>
+                    <span className="block w-40 text-center text-xs font-semibold text-white transition duration-200 starting:translate-y-1 starting:opacity-0">{game.name}</span>
                   </Html>
                 )}
               </Billboard>
