@@ -79,6 +79,15 @@
   stroke-dasharray: 16.667 0;
 }
 
+/* contact map (components/efun-map.tsx), phones: while the map's credit line is unfolded (the fly-in), 11px keeps
+   it on one line, so it stays clear of the address card above it instead of growing up into it */
+@media (width < 40rem) {
+  .maplibregl-ctrl-attrib-inner { font-size: 11px; }
+}
+@media (width < 22.5rem) {
+  .maplibregl-ctrl-attrib-inner { font-size: 10px; } /* 320px-class phones */
+}
+
 /* (smooth anchor scrolling comes from Lenis, see __root.tsx) */
 /* scroll reveal: headings, cards and blocks fade + rise as they scroll in, driven by scroll position (no JS).
    transform (not `translate`) so Tailwind hover lifts on cards still work. No support / reduced motion → just shown. */
