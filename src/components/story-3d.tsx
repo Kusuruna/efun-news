@@ -8,7 +8,9 @@ import type { Game } from '~/lib/types'
 import { safeUrl } from '~/lib/format'
 import { LOGO_MARK } from './layout'
 
-export const GAP = 22 // world distance between chapters along -z
+export const GAP = 22
+// chapter order (must match the text chapters in routes/index.tsx); reorder here only
+const CHAPTER = { about: 0, services: 1, games: 2, community: 3, cta: 4 } // world distance between chapters along -z
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const BLUE = '#3fa9e0'
 const SKY = '#8dd6f5'
@@ -16,15 +18,20 @@ const SKY = '#8dd6f5'
 // chapter k sits at z = -k*GAP, on the side opposite its text (text: even → left, odd → right)
 const side = (k: number) => (k % 2 ? -3.2 : 3.2)
 
+// Finale ("Đồng hành cùng mỗi chặng đường"): the last stop pulls the camera high and wide so every chapter so far shows
+// along one glowing route. ponytail: hand-placed framing for 16:9-ish screens; recheck if chapters are added.
+const FINAL_POS = new THREE.Vector3(30, 20, 14)
+const FINAL_LOOK = new THREE.Vector3(-9, -3, -30)
 function CameraRig({ progress, n }: { progress: { p: number }; n: number }) {
+  const last = n - 1
   const path = useRef(
-    new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, k) => new THREE.Vector3(side(k) * 0.35, 1.2 - (k % 2) * 0.8, 9 - k * GAP))),
+    new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, k) => (k === last ? FINAL_POS : new THREE.Vector3(side(k) * 0.35, 1.2 - (k % 2) * 0.8, 9 - k * GAP)))),
   ).current
-  const look = useRef(new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, k) => new THREE.Vector3(side(k) * 0.5, 0, -k * GAP)))).current
+  const look = useRef(new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, k) => (k === last ? FINAL_LOOK : new THREE.Vector3(side(k) * 0.5, 0, -k * GAP))))).current
   const pos = useRef(new THREE.Vector3()).current
   const tgt = useRef(new THREE.Vector3()).current
   const cur = useRef(new THREE.Vector3()).current
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, scene }, dt) => {
     // getPoint (not getPointAt): equal parameter steps land exactly on each chapter's point at p = k/(n-1)
     path.getPoint(progress.p, pos)
     look.getPoint(progress.p, tgt)
@@ -32,6 +39,11 @@ function CameraRig({ progress, n }: { progress: { p: number }; n: number }) {
     camera.position.lerp(pos, f)
     cur.lerp(tgt, f)
     camera.lookAt(cur)
+    // fog hides the chapters behind you on the way; the finale clears it to show the whole road
+    const fog = scene.fog as THREE.Fog
+    const open = THREE.MathUtils.smoothstep(progress.p * last, last - 1, last)
+    fog.near = 12 + open * 40
+    fog.far = 40 + open * 120
   })
   return null
 }
@@ -81,7 +93,7 @@ function GameIcon({ game, i, count, progress, n }: { game: Game; i: number; coun
   useFrame((_, dt) => {
     const o = g.current!
     const lag = (i / count) * 0.1
-    const target = THREE.MathUtils.smoothstep(local(progress.p, 1, n), 0.12 + lag, 0.32 + lag)
+    const target = THREE.MathUtils.smoothstep(local(progress.p, CHAPTER.games, n), 0.12 + lag, 0.32 + lag)
     e.current = reduced ? target : THREE.MathUtils.damp(e.current, target, 8, dt)
     pop.current = reduced ? +hot : THREE.MathUtils.damp(pop.current, +hot, 4.5, dt)
     const k = e.current
@@ -137,6 +149,8 @@ class SkipOnError extends Component<{ children: ReactNode }, { failed: boolean }
 }
 
 export type Photo = { src: string; caption: string }
+// what the DOM side has lit up: service tile, "why Efun" tile, contact button hovered
+export type Ui = { on: number; ally: number; boost: boolean }
 
 // "Chòm sao ký ức": each photo is a star, the community is the constellation that links them. Photos hang at different
 // depths (so the pointer-lean gives real parallax), joined to their nearest neighbours by thin lines. Nothing spins.
@@ -197,7 +211,7 @@ function PhotoStar({ photo, i, count, at, hot, setHot, progress, n }: { photo: P
   const dim = useRef(1)
   const me = hot === i
   useFrame(({ clock }, dt) => {
-    const t = local(progress.p, 2, n)
+    const t = local(progress.p, CHAPTER.community, n)
     const lag = (i / count) * 0.12
     const star = THREE.MathUtils.smoothstep(t, 0.04 + lag * 0.5, 0.14 + lag * 0.5) // the point of light first
     const target = THREE.MathUtils.smoothstep(t, 0.2 + lag, 0.36 + lag) // then the photo
@@ -263,7 +277,7 @@ function Constellation({ photos, progress, n }: { photos: Photo[]; progress: { p
   // lines touching the hovered photo, drawn brighter on top
   const litFor = useRef(-2)
   useFrame(() => {
-    const t = local(progress.p, 2, n)
+    const t = local(progress.p, CHAPTER.community, n)
     const draw = THREE.MathUtils.smoothstep(t, 0.1, 0.3) // lines draw themselves in order
     geo.setDrawRange(0, Math.floor(draw * edges.length) * 2)
     ;(lines.current!.material as THREE.LineBasicMaterial).opacity = hot < 0 ? 0.35 : 0.12
@@ -350,11 +364,223 @@ const GrabZone = ({ r, h }: { r: number; h: number }) => (
 // local progress of chapter k: 0 when it arrives, 1 at the next one
 const local = (p: number, k: number, n: number) => THREE.MathUtils.clamp(p * (n - 1) - k + 1, 0, 2) / 2
 
-function Chapters({ progress, n, games, photos }: { progress: { p: number }; n: number; games: Game[]; photos: Photo[] }) {
+// Chapter 3 · "Trạm vũ trụ Efun": one hub (the platform) with four docked modules (the services). Picking a service
+// tile turns the station the short way round until that module faces you; its windows light up, the others dim.
+// It only turns when asked — no idle spin.
+const HULL = new THREE.MeshStandardMaterial({ color: '#c9d4e2', metalness: 0.65, roughness: 0.35 })
+const TRIM = new THREE.MeshStandardMaterial({ color: BLUE, metalness: 0.5, roughness: 0.3 })
+const SOLAR = new THREE.MeshStandardMaterial({ color: '#1b4ba0', metalness: 0.8, roughness: 0.25, emissive: '#0b2a5c', emissiveIntensity: 0.4 })
+const ARM = 2.6 // hub centre → module centre
+
+// service-specific kit on top of / in front of a module (local: +z faces out, +y up)
+function ModuleKit({ k, glass }: { k: number; glass: THREE.Material }) {
+  if (k === 0)
+    // online services: a dish antenna
+    return (
+      <group position={[0.15, 0.42, 0]}>
+        <mesh position={[0, 0.12, 0]} material={HULL}>
+          <cylinderGeometry args={[0.03, 0.03, 0.25, 8]} />
+        </mesh>
+        <mesh position={[0, 0.3, 0.05]} rotation={[-0.9, 0, 0]} material={HULL}>
+          <sphereGeometry args={[0.32, 24, 12, 0, Math.PI * 2, 0, Math.PI / 3.2]} />
+        </mesh>
+      </group>
+    )
+  if (k === 1)
+    // game dev: a big screen on the outward face
+    return (
+      <mesh position={[0, 0.05, 0.43]} material={glass}>
+        <planeGeometry args={[0.75, 0.42]} />
+      </mesh>
+    )
+  if (k === 2)
+    // cloud: a little cloud riding on top
+    return (
+      <group position={[0, 0.55, 0]}>
+        {([[-0.2, 0, 0.17], [0, 0.08, 0.22], [0.2, 0, 0.17]] as const).map(([x, y, r], i) => (
+          <mesh key={i} position={[x, y, 0]} material={glass}>
+            <sphereGeometry args={[r, 24, 24]} />
+          </mesh>
+        ))}
+      </group>
+    )
+  // hosting: a server rack with rows of status lights
+  return (
+    <group position={[0, 0.62, 0]}>
+      <mesh material={TRIM}>
+        <boxGeometry args={[0.6, 0.42, 0.32]} />
+      </mesh>
+      {[0, 1, 2].map((r) =>
+        [0, 1, 2, 3].map((c) => (
+          <mesh key={`${r}${c}`} position={[-0.18 + c * 0.12, 0.12 - r * 0.12, 0.17]} material={glass}>
+            <sphereGeometry args={[0.025, 8, 8]} />
+          </mesh>
+        )),
+      )}
+    </group>
+  )
+}
+
+function Station({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: number }) {
+  const rig = useRef<THREE.Group>(null)
+  const turn = useRef<THREE.Group>(null)
+  // per-module window glass: emissive driven by how "lit" that module is
+  const glass = useRef([0, 1, 2, 3].map(() => new THREE.MeshStandardMaterial({ color: SKY, emissive: SKY, emissiveIntensity: 0.15, toneMapped: false }))).current
+  const lit = useRef([1, 0, 0, 0])
+  useFrame(({ clock }, dt) => {
+    const show = THREE.MathUtils.smoothstep(local(progress.p, CHAPTER.services, n), 0.1, 0.36)
+    const r = rig.current!
+    r.scale.setScalar(Math.max(1e-4, 0.6 + 0.4 * show))
+    r.position.y = (1 - show) * -2 + (reduced ? 0 : Math.sin(clock.elapsedTime * 0.6) * 0.08) // drifts, barely
+    r.visible = show > 0.01
+    // module k sits at angle k·90°; face it by turning to −k·90°, choosing the nearest equivalent (short way round)
+    const tu = turn.current!
+    const want = (-svc.on * Math.PI) / 2
+    const target = want + Math.round((tu.rotation.y - want) / (Math.PI * 2)) * Math.PI * 2
+    tu.rotation.y = reduced ? target : THREE.MathUtils.damp(tu.rotation.y, target, 3, dt)
+    glass.forEach((g, k) => {
+      lit.current[k] = reduced ? +(svc.on === k) : THREE.MathUtils.damp(lit.current[k], +(svc.on === k), 4, dt)
+      g.emissiveIntensity = 0.15 + 1.9 * lit.current[k]
+    })
+  })
+  return (
+    <group ref={rig} rotation={[0.28, 0, 0]}>
+      {/* Efun logo floating above the hub, always facing you */}
+      <Billboard position={[0, 1.35, 0]}>
+        <mesh position={[0, 0, -0.2]} scale={2.4}>
+          <planeGeometry />
+          <meshBasicMaterial map={glow()} color={BLUE} transparent opacity={0.5} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </mesh>
+        <group scale={0.22}>
+          <Suspense fallback={null}>
+            <LogoBadge />
+          </Suspense>
+        </group>
+      </Billboard>
+      <group ref={turn}>
+        {/* hub + docking ring + top dome */}
+        <mesh material={HULL}>
+          <cylinderGeometry args={[0.85, 0.85, 0.6, 48]} />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]} material={TRIM}>
+          <torusGeometry args={[1.08, 0.07, 12, 64]} />
+        </mesh>
+        <mesh position={[0, 0.3, 0]} material={HULL}>
+          <sphereGeometry args={[0.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        </mesh>
+        {/* keel: mast + solar wings below */}
+        <mesh position={[0, -1.2, 0]} material={HULL}>
+          <cylinderGeometry args={[0.05, 0.05, 1.8, 8]} />
+        </mesh>
+        {[-1, 1].map((sd) => (
+          <mesh key={sd} position={[sd * 1.05, -1.65, 0]} material={SOLAR}>
+            <boxGeometry args={[1.6, 0.55, 0.03]} />
+          </mesh>
+        ))}
+        {/* four modules on arms, one per service */}
+        {[0, 1, 2, 3].map((k) => (
+          <group key={k} rotation={[0, (k * Math.PI) / 2, 0]}>
+            <mesh position={[0, 0, (0.85 + ARM - 0.55) / 2]} rotation={[Math.PI / 2, 0, 0]} material={HULL}>
+              <cylinderGeometry args={[0.07, 0.07, ARM - 0.55 - 0.85, 8]} />
+            </mesh>
+            <group position={[0, 0, ARM]}>
+              {/* pod lies across the arm */}
+              <mesh rotation={[0, 0, Math.PI / 2]} material={HULL}>
+                <capsuleGeometry args={[0.4, 0.9, 8, 24]} />
+              </mesh>
+              {/* window band */}
+              <mesh position={[0, 0, 0.39]} material={glass[k]}>
+                <boxGeometry args={[1.0, 0.1, 0.04]} />
+              </mesh>
+              <ModuleKit k={k} glass={glass[k]} />
+            </group>
+          </group>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+// Chapter "Đồng hành": one glowing road through every chapter's spot, drawn in as the camera pulls back, running on
+// past the last one ("the next leg"). Six beacons along it = the six "why Efun" tiles; picking a tile lights its
+// beacon. Hovering the contact buttons sends a pulse of light down the whole road and on into the next leg.
+function Journey({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: number }) {
+  const stops = n - 1 // chapters before the finale
+  const road = useRef(
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side(0), 0, 10), // starts just before chapter 0
+      ...Array.from({ length: stops }, (_, k) => new THREE.Vector3(side(k), k % 2 ? 0.6 : -0.6, -k * GAP)),
+      new THREE.Vector3(0, 1, -(stops - 1) * GAP - 18),
+      new THREE.Vector3(-6, 3, -(stops - 1) * GAP - 40), // the next leg, fading into the dark
+    ]),
+  ).current
+  const tube = useRef(new THREE.TubeGeometry(road, 400, 0.09, 8, false)).current
+  const mat = useRef(new THREE.MeshBasicMaterial({ color: SKY, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })).current
+  const beacons = useRef<(THREE.Group | null)[]>([])
+  const halos = useRef<(THREE.Mesh | null)[]>([])
+  const pulse = useRef<THREE.Group>(null)
+  const lit = useRef([0, 0, 0, 0, 0, 0])
+  const glowAmt = useRef(0)
+  const phase = useRef(0)
+  const at = useRef(new THREE.Vector3()).current
+  const BEACON_T = [0.1, 0.22, 0.34, 0.46, 0.58, 0.7] // spread along the travelled part of the road
+  useFrame((_, dt) => {
+    const t = local(progress.p, CHAPTER.cta, n)
+    const draw = THREE.MathUtils.smoothstep(t, 0.0, 0.45)
+    tube.setDrawRange(0, Math.floor(draw * tube.index!.count / 6) * 6) // whole triangles only
+    const ease = (v: number, to: number, k: number) => (reduced ? to : THREE.MathUtils.damp(v, to, k, dt))
+    glowAmt.current = ease(glowAmt.current, +svc.boost, 3)
+    mat.opacity = 0.55 + 0.45 * glowAmt.current
+    beacons.current.forEach((b, i) => {
+      if (!b) return
+      const show = THREE.MathUtils.smoothstep(draw, BEACON_T[i] / 0.8, BEACON_T[i] / 0.8 + 0.08) // appear as the road reaches them
+      lit.current[i] = ease(lit.current[i], +(svc.ally === i), 4)
+      b.scale.setScalar(Math.max(1e-4, show * (1 + 1.4 * lit.current[i])))
+      const h = halos.current[i]
+      if (h) (h.material as THREE.MeshBasicMaterial).opacity = show * (0.35 + 0.65 * lit.current[i])
+    })
+    // light pulse: runs the road on loop while the contact buttons are hovered, fades out after
+    const pl = pulse.current!
+    pl.visible = glowAmt.current > 0.02
+    if (pl.visible) {
+      phase.current = (phase.current + dt * 0.3) % 1
+      road.getPointAt(phase.current, at)
+      pl.position.copy(at)
+      pl.scale.setScalar(6 * glowAmt.current)
+    }
+  })
+  return (
+    <>
+      <mesh geometry={tube} material={mat} />
+      {BEACON_T.map((bt, i) => (
+        <group key={i} ref={(g) => void (beacons.current[i] = g)} position={road.getPointAt(bt)}>
+          <mesh>
+            <octahedronGeometry args={[0.35, 0]} />
+            <meshBasicMaterial color="#ffffff" toneMapped={false} />
+          </mesh>
+          <Billboard>
+            <mesh ref={(m) => void (halos.current[i] = m)} scale={4}>
+              <planeGeometry />
+              <meshBasicMaterial map={glow()} color={SKY} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+            </mesh>
+          </Billboard>
+        </group>
+      ))}
+      {/* moved as a whole (position on the Billboard, not its child) so it keeps facing the camera */}
+      <Billboard ref={pulse} visible={false}>
+        <mesh>
+          <planeGeometry />
+          <meshBasicMaterial map={glow()} color="#ffffff" transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </mesh>
+      </Billboard>
+    </>
+  )
+}
+
+function Chapters({ progress, n, games, photos, svc }: { progress: { p: number }; n: number; games: Game[]; photos: Photo[]; svc: Ui }) {
   const planet = useRef<THREE.Group>(null)
   const orbit = useRef<THREE.Group>(null)
   const sky = useRef<THREE.Group>(null)
-  const gyro = useRef<(THREE.Mesh | null)[]>([])
   const spin = useRef(0.5)
   const orbitDrag = useDragSpin()
   const [near, setNear] = useState(false) // photos are the heaviest part: only fetch them once the viewer heads their way
@@ -367,14 +593,13 @@ function Chapters({ progress, n, games, photos }: { progress: { p: number }; n: 
     const sk = sky.current!
     sk.rotation.x = THREE.MathUtils.damp(sk.rotation.x, reduced ? 0 : -pointer.y * 0.12, 3, dt)
     sk.rotation.y = THREE.MathUtils.damp(sk.rotation.y, reduced ? 0 : pointer.x * 0.18, 3, dt)
-    gyro.current.forEach((r, i) => r && (r.rotation[(['x', 'y', 'z'] as const)[i]] += s * (0.4 + i * 0.25)))
-    if (!near && progress.p * (n - 1) > 0.6) setNear(true)
+    if (!near && progress.p * (n - 1) > CHAPTER.community - 1.4) setNear(true)
   })
   const z = (k: number) => -k * GAP
   return (
     <>
-      {/* 0 · Về Efun: the Efun logo as a thick 3D badge */}
-      <group ref={planet} position={[side(0), 0, z(0)]}>
+      {/* Về Efun: the Efun logo as a thick 3D badge */}
+      <group ref={planet} position={[side(CHAPTER.about), 0, z(CHAPTER.about)]}>
         <Float speed={reduced ? 0 : 1.5} rotationIntensity={0.3} floatIntensity={0.6}>
           <Suspense fallback={null}>
             <LogoBadge />
@@ -386,8 +611,8 @@ function Chapters({ progress, n, games, photos }: { progress: { p: number }; n: 
         </mesh>
       </group>
 
-      {/* 1 · Game & nền tảng: the real game logos orbiting a core */}
-      <group position={[side(1), 0, z(1)]} rotation={[0.35, 0, 0]}>
+      {/* Game: the real game logos orbiting a core */}
+      <group position={[side(CHAPTER.games), 0, z(CHAPTER.games)]} rotation={[0.35, 0, 0]}>
         {/* core: the Efun logo (same badge as chapter 0), always facing the viewer, with a soft glow behind */}
         <Billboard>
           <mesh position={[0, 0, -0.3]}>
@@ -414,33 +639,21 @@ function Chapters({ progress, n, games, photos }: { progress: { p: number }; n: 
         </group>
       </group>
 
-      {/* 2 · Cộng đồng: "chòm sao ký ức", event photos as stars joined into one constellation */}
-      <group ref={sky} position={[side(2), 0, z(2)]}>{near && <Constellation photos={photos} progress={progress} n={n} />}</group>
+      {/* Cộng đồng: "chòm sao ký ức", event photos as stars joined into one constellation */}
+      <group ref={sky} position={[side(CHAPTER.community), 0, z(CHAPTER.community)]}>{near && <Constellation photos={photos} progress={progress} n={n} />}</group>
 
-      {/* 3 · Dịch vụ & công nghệ: a gyroscope, rings turning on three axes around a glowing core */}
-      <group position={[side(3), 0, z(3)]}>
-        <mesh>
-          <sphereGeometry args={[0.55, 32, 32]} />
-          <meshStandardMaterial color={SKY} emissive={SKY} emissiveIntensity={1.2} />
-        </mesh>
-        {[2.6, 2.1, 1.6].map((r, i) => (
-          <mesh key={i} ref={(m) => void (gyro.current[i] = m)}>
-            <torusGeometry args={[r, 0.05, 12, 120]} />
-            <meshStandardMaterial color={i === 1 ? SKY : BLUE} metalness={0.6} roughness={0.3} />
-          </mesh>
-        ))}
+      {/* Dịch vụ: Trạm vũ trụ Efun, turned by the service tiles */}
+      <group position={[side(CHAPTER.services), 0, z(CHAPTER.services)]}>
+        <Station svc={svc} progress={progress} n={n} />
       </group>
 
-      {/* 4 · Đồng hành: a gate the camera ends in front of */}
-      <mesh position={[side(4), 0, z(4)]}>
-        <torusGeometry args={[2.6, 0.25, 16, 100]} />
-        <meshStandardMaterial color={SKY} emissive={BLUE} emissiveIntensity={0.6} />
-      </mesh>
+      {/* Đồng hành: the road through every chapter, seen from afar (world space: it spans all chapters) */}
+      <Journey svc={svc} progress={progress} n={n} />
     </>
   )
 }
 
-export default function Story3D({ progress, n, games, photos }: { progress: { p: number }; n: number; games: Game[]; photos: Photo[] }) {
+export default function Story3D({ progress, n, games, photos, svc }: { progress: { p: number }; n: number; games: Game[]; photos: Photo[]; svc: Ui }) {
   return (
     <Canvas dpr={[1, 1.5]} camera={{ fov: 50, position: [0, 1.2, 9] }} aria-hidden>
       <color attach="background" args={['#0a1a3a']} />
@@ -449,7 +662,7 @@ export default function Story3D({ progress, n, games, photos }: { progress: { p:
       <directionalLight position={[5, 8, 5]} intensity={2} />
       <Stars radius={80} depth={60} count={2500} factor={3} fade speed={reduced ? 0 : 0.5} />
       <CameraRig progress={progress} n={n} />
-      <Chapters progress={progress} n={n} games={games} photos={photos} />
+      <Chapters progress={progress} n={n} games={games} photos={photos} svc={svc} />
     </Canvas>
   )
 }

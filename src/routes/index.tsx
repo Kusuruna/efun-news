@@ -1,12 +1,13 @@
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { ChartColumn, CloudUpload, Database, Headset, MonitorSmartphone, ShieldCheck, Star, Trophy, Users, Zap } from 'lucide-react'
 import { btnPrimary } from '~/components/ui'
 import { CONTACT } from '~/components/layout'
 import { STATS } from '~/lib/content'
 import { getGames } from '~/lib/api'
 import { safeUrl } from '~/lib/format'
 import { getLenis } from '~/lib/lenis'
-import type { Photo } from '~/components/story-3d'
+import type { Photo, Ui } from '~/components/story-3d'
 
 export const Route = createFileRoute('/')({
   loader: async () => ({ games: (await getGames().catch(() => [])).filter((g) => safeUrl(g.logoUrl)).slice(0, 8) }),
@@ -23,23 +24,71 @@ const QAHT = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => ({ src: `${EVENT}/offline-cdo-$
 const HSLK = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((k) => ({ src: `${EVENT}/${k <= 3 ? 'offline' : 'ofline'}-jx1-${k}.jpg`, caption: 'Hoa Sơn Luận Kiếm' }))
 const PHOTOS: Photo[] = HSLK.flatMap((h, k) => (QAHT[k] ? [h, QAHT[k]] : [h]))
 
-type Chapter = { eyebrow: string; title: string; text: string; body?: ReactNode }
+type Chapter = { eyebrow: string; title: string; text: string; body?: ReactNode; wide?: boolean }
 const N = 5
 
-const Terms = ({ items }: { items: [string, string][] }) => (
-  <dl className="mt-6 space-y-3 border-l border-sky/30 pl-4">
-    {items.map(([t, d]) => (
-      <div key={t}>
-        <dt className="font-display font-bold text-sky">{t}</dt>
-        <dd className="text-slate-300">{d}</dd>
-      </div>
-    ))}
-  </dl>
-)
+// Services: the 3D station reads `svc.on` (set by the tiles) to turn the matching module forward.
+const SERVICES: Tile[] = [
+  { icon: ChartColumn, title: 'Dịch vụ trực tuyến', text: 'Tư vấn, cung cấp và hỗ trợ giải pháp trực tuyến giúp doanh nghiệp tiếp cận khách hàng, thúc đẩy tăng trưởng doanh số.' },
+  { icon: MonitorSmartphone, title: 'Lập trình trò chơi', text: 'Lập trình game trên mobile, PC và web. Đội ngũ Dev giàu kinh nghiệm, kết hợp cùng các đối tác nước ngoài.' },
+  { icon: CloudUpload, title: 'Cloud Services', text: 'Tư vấn, cung cấp dịch vụ điện toán đám mây cho đối tác trong và ngoài nước; đối tác của các hệ thống cloud quốc tế.' },
+  { icon: Database, title: 'Máy chủ, hosting', text: 'Hosting chất lượng cao, dedicated server giá hợp lý, hỗ trợ Firewall an toàn.' },
+]
+// Pick-one tile grid: the hovered/focused tile lights up (first by default) and only its description shows below —
+// long copy without overflowing a one-screen chapter. Used by the services bar and the "why Efun" grid.
+type Tile = { icon: typeof Star; title: string; text: string }
+function Tiles({ items, cols, onPick, to }: { items: Tile[]; cols: string; onPick?: (k: number) => void; to?: '/service' }) {
+  const [on, setOn] = useState(0)
+  const id = useId()
+  const pick = (k: number) => {
+    setOn(k)
+    onPick?.(k)
+  }
+  return (
+    <>
+      <ul className={`mt-8 grid grid-cols-2 gap-2 ${cols}`}>
+        {items.map(({ icon: Icon, title }, k) => {
+          const props = {
+            onMouseEnter: () => pick(k),
+            onFocus: () => pick(k),
+            'aria-describedby': on === k ? id : undefined,
+            className: `flex h-full w-full flex-col gap-3 rounded-xl border p-4 text-left transition-colors duration-300 ${on === k ? 'border-primary bg-primary text-white' : 'border-white/10 bg-white/5 text-slate-300 backdrop-blur-sm hover:text-white'}`,
+          }
+          const inner = (
+            <>
+              <Icon aria-hidden size={28} strokeWidth={1.5} className={`transition-transform duration-300 ${on === k ? 'scale-110' : ''}`} />
+              <span className="font-display text-sm leading-snug font-semibold">{title}</span>
+            </>
+          )
+          return (
+            <li key={title}>
+              {to ? <Link to={to} {...props}>{inner}</Link> : <button type="button" onClick={() => pick(k)} aria-pressed={on === k} {...props}>{inner}</button>}
+            </li>
+          )
+        })}
+      </ul>
+      {/* key → remount → @starting-style fade for each new description */}
+      <p key={on} id={id} className="mt-4 min-h-[3lh] text-slate-300 transition duration-300 starting:translate-y-1 starting:opacity-0">
+        {items[on].text}
+      </p>
+    </>
+  )
+}
+
+// "Why Efun": six promises shown right before the contact buttons
+const REASONS: Tile[] = [
+  { icon: Star, title: 'Chất lượng dịch vụ', text: 'Đáp ứng tối đa yêu cầu của khách hàng với tiêu chuẩn quốc tế.' },
+  { icon: Users, title: 'Đội ngũ lãnh đạo', text: 'Giàu kinh nghiệm trong lĩnh vực game và công nghệ với nhiều năm thực chiến.' },
+  { icon: Headset, title: 'Hỗ trợ 24/7', text: 'Tiếp nhận và xử lý mọi vấn đề kịp thời, không để khách hàng phải đợi lâu.' },
+  { icon: Zap, title: 'Chi phí hợp lý', text: 'Dẫn đầu về chất lượng với chi phí cạnh tranh, mang lại giá trị tốt nhất.' },
+  { icon: Trophy, title: 'Quy trình làm việc', text: 'Chuyên nghiệp, bài bản, giao sản phẩm đúng tiến độ cam kết.' },
+  { icon: ShieldCheck, title: 'Cam kết', text: 'Luôn cam kết chất lượng và chuyên nghiệp trong từng sản phẩm và dịch vụ.' },
+]
 
 function Home() {
   const { games } = Route.useLoaderData()
   const wrap = useRef<HTMLDivElement>(null)
+  const svc = useRef<Ui>({ on: 0, ally: 0, boost: false }).current // what the tiles/buttons have lit; read by the 3D scene
   const progress = useRef({ p: 0 }).current // read every frame by the canvas; no React re-render per scroll
   const [active, setActive] = useState(0)
   const [mounted, setMounted] = useState(false)
@@ -146,9 +195,26 @@ function Home() {
       eyebrow: '01 · Về Efun',
       title: 'Efun - Crazy Thinking: Nơi ý tưởng bắt đầu',
       text: 'Biến những ý tưởng táo bạo thành trải nghiệm giải trí đỉnh cao và giải pháp công nghệ đột phá.',
+      body: (
+        <dl className="mt-8 grid grid-cols-3 gap-4">
+          {STATS.map(([k, v]) => (
+            <div key={k}>
+              <dd className="font-display text-3xl font-bold tabular-nums text-sky md:text-4xl">{v}</dd>
+              <dt className="text-sm text-slate-400">{k}</dt>
+            </div>
+          ))}
+        </dl>
+      ),
     },
     {
-      eyebrow: '02 · Game',
+      eyebrow: '02 · Dịch vụ',
+      title: 'Công nghệ & dịch vụ số',
+      text: 'Phát hành game G1 được cấp phép, cùng nền tảng do Efun tự xây dựng.',
+      body: <Tiles items={SERVICES} cols="sm:grid-cols-4" to="/service" onPick={(k) => (svc.on = k)} />,
+      wide: true,
+    },
+    {
+      eyebrow: '03 · Game',
       title: 'MMORPG kinh điển',
       text: `Chuyên sâu dòng nhập vai có chiều sâu: bang hội, quốc chiến, cày cuốc bền bỉ.${games.length ? ` ${games.length} tựa game đang phát hành.` : ''}`,
       body: games.length > 0 && (
@@ -171,39 +237,26 @@ function Home() {
       ),
     },
     {
-      eyebrow: '03 · Cộng đồng',
+      eyebrow: '04 · Cộng đồng',
       title: 'Từ trong game bước ra đời thực',
       text: 'Giải đấu Hoa Sơn Luận Kiếm, Big Offline Quần Anh Hội Tụ: tình anh em từ thế giới ảo được gắn kết ngoài đời.',
     },
     {
-      eyebrow: '04 · Dịch vụ',
-      title: 'Công nghệ & dịch vụ số',
-      text: 'Phát hành game G1 được cấp phép, cùng nền tảng do Efun tự xây dựng.',
-      body: (
-        <Terms
-          items={[
-            ['Cổng Game EfunCorp', 'Quản lý tài khoản đồng bộ'],
-            ['Website & ứng dụng di động', 'Phát triển nền tảng công nghệ'],
-            ['Truyền thông trực tuyến', 'Giải pháp quảng bá cho đối tác'],
-          ]}
-        />
-      ),
-    },
-    {
       eyebrow: '05 · Đồng hành',
-      title: 'Một mái nhà chung',
-      text: 'Nhiều năm giữ vững cộng đồng người chơi trung thành. Bạn có ý tưởng hợp tác? Đội ngũ Efun luôn sẵn sàng.',
+      title: 'Đồng hành cùng mỗi chặng đường',
+      text: 'Bạn có ý tưởng hợp tác? Đội ngũ Efun luôn sẵn sàng.',
+      wide: true,
       body: (
         <>
-          <dl className="mt-6 grid grid-cols-3 gap-4">
-            {STATS.map(([k, v]) => (
-              <div key={k}>
-                <dd className="font-display text-3xl font-bold tabular-nums text-sky">{v}</dd>
-                <dt className="text-sm text-slate-400">{k}</dt>
-              </div>
-            ))}
-          </dl>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <Tiles items={REASONS} cols="sm:grid-cols-3" onPick={(k) => (svc.ally = k)} />
+          {/* hovering the actions fires up every engine in the 3D fleet */}
+          <div
+            className="mt-4 flex flex-wrap gap-3"
+            onMouseEnter={() => (svc.boost = true)}
+            onMouseLeave={() => (svc.boost = false)}
+            onFocus={() => (svc.boost = true)}
+            onBlur={() => (svc.boost = false)}
+          >
             <Link to="/contact-us" className={btnPrimary}>Liên hệ Efun</Link>
             <a href={`tel:${CONTACT.hotline.replace(/\s/g, '')}`} className="inline-flex h-12 items-center rounded-full border border-white/30 px-6 font-semibold transition hover:bg-white/10">
               Gọi {CONTACT.hotline}
@@ -216,7 +269,7 @@ function Home() {
 
   return (
     <div ref={wrap} className="relative bg-navy text-white">
-      <div className="sticky top-0 h-svh">{mounted && <Suspense fallback={null}><Story3D progress={progress} n={N} games={games} photos={PHOTOS} /></Suspense>}</div>
+      <div className="sticky top-0 h-svh">{mounted && <Suspense fallback={null}><Story3D progress={progress} n={N} games={games} photos={PHOTOS} svc={svc} /></Suspense>}</div>
 
       {/* chapter dots: where am I + jump */}
       <nav aria-label="Chương" className="fixed top-1/2 right-4 z-30 -translate-y-1/2 md:right-8">
@@ -239,7 +292,7 @@ function Home() {
         {chapters.map((c, k) => (
           <section key={k} id={`ch-${k}`} className={`flex min-h-svh snap-start items-center px-4 py-24 md:px-16 ${k % 2 ? 'md:justify-end' : ''}`}>
             <div
-              className={`pointer-events-auto max-w-lg rounded-2xl bg-navy/60 p-6 backdrop-blur-sm transition duration-700 md:bg-transparent md:p-0 md:backdrop-blur-none ${active === k ? 'opacity-100' : 'translate-y-6 opacity-0'} motion-reduce:translate-y-0 motion-reduce:opacity-100`}
+              className={`pointer-events-auto ${c.wide ? 'max-w-2xl' : 'max-w-lg'} rounded-2xl bg-navy/60 p-6 backdrop-blur-sm transition duration-700 md:bg-transparent md:p-0 md:backdrop-blur-none ${active === k ? 'opacity-100' : 'translate-y-6 opacity-0'} motion-reduce:translate-y-0 motion-reduce:opacity-100`}
             >
               <p className="eyebrow text-sky">{c.eyebrow}</p>
               {k ? <h2 className="mt-3 font-display text-3xl leading-tight font-extrabold uppercase md:text-5xl">{c.title}</h2> : <h1 className="mt-3 font-display text-4xl leading-tight font-extrabold uppercase md:text-6xl">{c.title}</h1>}
