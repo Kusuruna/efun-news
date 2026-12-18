@@ -1,17 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Heading, PageHero } from '~/components/ui'
+import { VALUES } from '~/lib/content'
 
 export const Route = createFileRoute('/about-us')({
   head: () => ({ meta: [{ title: 'Về chúng tôi — Efun Corp' }] }),
   component: About,
 })
 
-// ponytail: copy adapted from the current efun.vn; replace with final text from Efun.
-const VALUES = [
-  ['Crazy Thinking', 'Dám nghĩ khác, dám thử cái mới để tạo ra sản phẩm khác biệt.'],
-  ['Người dùng là trung tâm', 'Mọi quyết định bắt đầu từ trải nghiệm của game thủ và khách hàng.'],
-  ['Tận tâm & minh bạch', 'Vận hành ổn định, hỗ trợ nhanh, cam kết rõ ràng với đối tác.'],
-]
 
 function About() {
   return (

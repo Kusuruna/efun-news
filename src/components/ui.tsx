@@ -5,33 +5,6 @@ import type { ArticleSummary, Game, Job } from '~/lib/types'
 import { EMPLOYMENT_LABEL, formatDate, safeUrl } from '~/lib/format'
 import { LOGO_MARK } from './layout'
 
-// Static stand-in for the 3D orbit's logo: same spot + size as the WebGL logo (4.4 units / visible height per FitCamera
-// at each breakpoint), so SSR → three.js crossfades without a jump.
-export const OrbitLogo = ({ className = '' }: { className?: string }) => (
-  <img
-    data-orbit-logo // landing spot for the "Khám phá" logo's scroll hand-off (index.tsx ExploreLogo)
-    src={LOGO_MARK}
-    alt=""
-    width={600}
-    height={600}
-    className={`pointer-events-none absolute top-1/2 left-1/2 h-[28%] w-auto -translate-1/2 md:h-[37%] lg:h-[40%] ${className}`}
-  />
-)
-
-// SSR / no-JS / while three.js loads: orbit-sized box with the logo; links kept for crawlers + screen readers.
-export const OrbitPoster = ({ games }: { games: Game[] }) => (
-  <div className="relative h-[360px] md:h-[560px] lg:h-[640px]">
-    <OrbitLogo />
-    <ul className="sr-only">
-      {games.map((g) => (
-        <li key={g.id}>
-          <a href={safeUrl(g.domain) ?? undefined}>{g.name}</a>
-        </li>
-      ))}
-    </ul>
-  </div>
-)
-
 export const btnPrimary =
   'inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand px-7 font-semibold text-white shadow-lg shadow-blue/30 transition hover:brightness-110'
 export const btnGhost =

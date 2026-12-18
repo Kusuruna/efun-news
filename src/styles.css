@@ -47,9 +47,6 @@
   stroke-dasharray: 16.667 0;
 }
 
-/* home: before three.js is up, the static orbit logo also waits for the "Khám phá" logo to land (visibility keeps its rect) */
-html[data-orbit-pending] [data-orbit-logo] { visibility: hidden; }
-
 /* (smooth anchor scrolling comes from Lenis, see __root.tsx) */
 /* scroll reveal: headings, cards and blocks fade + rise as they scroll in, driven by scroll position (no JS).
    transform (not `translate`) so Tailwind hover lifts on cards still work. No support / reduced motion → just shown. */
@@ -63,25 +60,6 @@ html[data-orbit-pending] [data-orbit-logo] { visibility: hidden; }
   }
 }
 
-.marquee { animation: marquee 30s linear infinite; }
-.marquee:hover { animation-play-state: paused; }
-@keyframes marquee { to { transform: translateX(-50%); } }
-
 @media (prefers-reduced-motion: reduce) {
-  /* static: wrap the real items onto rows instead of cropping them off-screen; drop the loop copy */
-  .marquee { animation: none; width: auto; flex-wrap: wrap; justify-content: center; row-gap: 1rem; }
-  .marquee > [aria-hidden] { display: none; }
   *, *::before, *::after { transition: none !important; }
 }
-
-/* home: faded game artwork at the section edges, melting into navy toward the centre */
-.game-art {
-  opacity: .3;
-  filter: grayscale(.7) brightness(.9);
-  mask-image: linear-gradient(to right, #000 15%, transparent 85%), linear-gradient(to bottom, transparent, #000 25%, #000 60%, transparent);
-  mask-composite: intersect;
-  transform: translate(calc(var(--mx, 0) * -20px), calc(var(--my, 0) * -12px));
-  transition: transform .6s ease-out;
-}
-.game-art--r { mask-image: linear-gradient(to left, #000 15%, transparent 85%), linear-gradient(to bottom, transparent, #000 25%, #000 60%, transparent); }
-@media (prefers-reduced-motion: reduce) { .game-art { transform: none; } }
