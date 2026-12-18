@@ -38,23 +38,47 @@ function Root() {
   // inertia smooth scroll (wheel/trackpad; touch stays native). Drives the real window scroll, so scroll listeners
   // and CSS scroll timelines keep working. Off under reduced motion.
   useEffect(() => void getLenis(), []) // root never unmounts: no teardown
-  // splash: SSR'd so it shows before JS; lifts once the first page load (images, fonts, scripts) finishes.
-  // Root never remounts, so client-side navigation never shows it again.
+  // splash: SSR'd so it shows before JS; lifts once the first page load (images, fonts, scripts) finishes and, on the
+  // home page, once the lazily loaded 3D has drawn its first frame (else phones see an empty navy screen after it).
+  // 3D failing / WebGL missing → a 6s cap. Root never remounts, so client-side navigation never shows it again.
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
-    if (document.readyState === 'complete') return setLoaded(true)
-    const done = () => setLoaded(true)
-    addEventListener('load', done)
-    return () => removeEventListener('load', done)
+    const need3d = location.pathname === '/'
+    let page = document.readyState === 'complete'
+    let scene = !need3d
+    const check = () => page && scene && setLoaded(true)
+    const onLoad = () => ((page = true), check())
+    const onScene = () => ((scene = true), check())
+    const cap = window.setTimeout(() => setLoaded(true), 6000)
+    addEventListener('load', onLoad)
+    addEventListener('story3d:ready', onScene)
+    check()
+    return () => {
+      clearTimeout(cap)
+      removeEventListener('load', onLoad)
+      removeEventListener('story3d:ready', onScene)
+    }
   }, [])
+  // while it covers the page, the page underneath must not scroll (a swipe would step the home story behind it)
+  useEffect(() => {
+    if (loaded) return
+    const html = document.documentElement
+    html.style.overflow = 'hidden'
+    return () => void (html.style.overflow = '')
+  }, [loaded])
   return (
     <Document>
-      <div aria-hidden className={`splash fixed inset-0 z-[60] grid place-items-center bg-navy transition-[opacity,visibility] duration-700 ${loaded ? 'invisible opacity-0' : ''}`}>
-        <div className="grid justify-items-center gap-8">
-          <img src={LOGO_MARK} alt="" width={96} height={96} className="splash-logo h-24 w-24 object-contain" />
-          <div className="h-0.5 w-40 overflow-hidden rounded-full bg-white/10">
-            <div className="splash-bar h-full w-2/5 rounded-full bg-brand" />
-          </div>
+      {/* phones first: dvh (not inset-0 alone) so the mark sits in the middle of what is visible under the browser
+          bars; safe-area padding keeps it clear of notches; sizes step up from small screens */}
+      <div
+        aria-hidden
+        className={`splash fixed inset-x-0 top-0 z-[60] flex h-dvh flex-col items-center justify-center gap-6 overflow-hidden bg-navy px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[opacity,visibility] duration-700 sm:gap-8 ${loaded ? 'invisible opacity-0' : ''}`}
+      >
+        <div className="pointer-events-none absolute top-1/2 left-1/2 h-[min(80vw,28rem)] w-[min(80vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue/20 blur-3xl" />
+        <img src={LOGO_MARK} alt="" width={96} height={96} className="splash-logo relative h-20 w-20 object-contain sm:h-24 sm:w-24" />
+        <p className="relative font-display text-xs font-semibold tracking-[0.4em] text-sky/80 uppercase sm:text-sm">Crazy Thinking</p>
+        <div className="relative h-0.5 w-[min(60vw,10rem)] overflow-hidden rounded-full bg-white/10">
+          <div className="splash-bar h-full w-2/5 rounded-full bg-brand" />
         </div>
       </div>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2">

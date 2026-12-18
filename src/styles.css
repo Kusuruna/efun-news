@@ -13,6 +13,38 @@
   --container-site: 1280px;
 }
 
+/* Home story layout (keep in sync with isPortrait() in components/story-3d.tsx, which frames the 3D to match):
+   side  = text in a column beside the 3D: any screen ≥ 768px wide, or a phone turned sideways (landscape, ≥ 560px).
+           Otherwise the text is a card at the bottom and the 3D sits above it.
+   roomy = wide and tall enough for full tile grids / wrapped pill lists; below it they become one swipeable row.
+   short = little height (phone landscape, squat windows): tighter spacing, smaller headings. Declared last → wins. */
+/* block form: a comma in the one-line form would be read as a selector list and break the rule */
+@custom-variant side {
+  @media (min-width: 768px) {
+    @slot;
+  }
+  @media (orientation: landscape) and (min-width: 560px) {
+    @slot;
+  }
+}
+@custom-variant roomy (@media (min-width: 768px) and (min-height: 560px));
+@custom-variant short (@media (max-height: 559px));
+
+/* swipe rows: still scrollable by touch / trackpad / keyboard, just no bar under them */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* swipe rows: fade the side(s) with more to see; SwipeRow (routes/index.tsx) sets --l / --r from the scroll position */
+@utility swipe-fade {
+  --l: 0px;
+  --r: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent);
+}
+
 @utility bg-brand {
   background-image: linear-gradient(135deg, #8dd6f5 0%, #3fa9e0 45%, #1b4ba0 100%);
 }

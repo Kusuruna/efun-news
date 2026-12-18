@@ -18,28 +18,183 @@ const SKY = '#8dd6f5'
 // chapter k sits at z = -k*GAP, on the side opposite its text (text: even → left, odd → right)
 const side = (k: number) => (k % 2 ? -3.2 : 3.2)
 
-// Finale ("Đồng hành cùng mỗi chặng đường"): the last stop pulls the camera high and wide so every chapter so far shows
-// along one glowing route. ponytail: hand-placed framing for 16:9-ish screens; recheck if chapters are added.
-const FINAL_POS = new THREE.Vector3(30, 20, 14)
-const FINAL_LOOK = new THREE.Vector3(-9, -3, -30)
+// Same rule as the `side` variant in styles.css: ≥ 768px wide, or a phone turned sideways (landscape, ≥ 560px) puts
+// the text in a column beside the 3D. Otherwise (portrait phones) the text is a card at the bottom, 3D above it.
+const isPortrait = (w: number, h: number) => !(w >= 768 || (w > h && w >= 560))
+// portrait: look straight at each chapter, tilted down a little (as the old hand-placed phone camera did)
+const PORTRAIT_DIR = new THREE.Vector3(0, -3.8, -14).normalize()
+
+// The glowing road through every chapter's spot, running on past the last one ("the next leg"). Shared by Journey
+// (draws it) and the finale camera (frames it).
+const roadCurve = (n: number) => {
+  const stops = n - 1 // chapters before the finale
+  return new THREE.CatmullRomCurve3([
+    new THREE.Vector3(side(0), 0, 10), // starts just before chapter 0
+    ...Array.from({ length: stops }, (_, k) => new THREE.Vector3(side(k), k % 2 ? 0.6 : -0.6, -k * GAP)),
+    new THREE.Vector3(0, 1, -(stops - 1) * GAP - 18),
+    new THREE.Vector3(-6, 3, -(stops - 1) * GAP - 40), // the next leg, fading into the dark
+  ])
+}
+
+// Finale ("Đồng hành cùng mỗi chặng đường"): the camera looks back down the whole road from high up on the right.
+// Only the viewing direction is fixed (the design); distance and offset are solved per screen by fitView, so the road
+// and every chapter on it always sit in the space the text card leaves free.
+const FINAL_DIR = new THREE.Vector3(-39, -23, -44).normalize()
+const FINAL_REF_D = 72 // the distance the finale's fog was tuned at
+
+// What the camera has to fit for each chapter on a wide screen: the object's centre offset from side(k) and its
+// on-screen half-width / half-height in world units (ring, orbit, galaxy disk… as seen from the front).
+const FRAME: Record<number, { x: number; rx: number; ry: number }> = {
+  [CHAPTER.about]: { x: 0, rx: 3.7, ry: 2.6 }, // the badge itself is ~5 tall, plus its float
+  [CHAPTER.services]: { x: -1.2, rx: 3.2, ry: 2.4 }, // station is nudged away from the text (see Chapters)
+  [CHAPTER.games]: { x: 0, rx: 3.9, ry: 2.2 },
+  [CHAPTER.community]: { x: -0.9, rx: 3.7, ry: 2.8 }, // galaxy group sits at x −0.9 inside its chapter
+}
+const FILL = 0.8 // the object fills at most 80% of its free area: breathing room, and spinning icons never clip
+const BASE_D = 9 // camera distance the scene was designed at (fog, tilt are tuned for it)
+
+// The part of the screen (0..1 of the width) not covered by chapter k's text. Measured from the real text card
+// (section #ch-k in routes/index.tsx), so it follows the font size, browser zoom and the card's max width.
+function freeSpan(k: number, w: number): [number, number] {
+  const textLeft = k % 2 === 0
+  const box = typeof document === 'undefined' ? undefined : document.querySelector(`#ch-${k} > div`)?.getBoundingClientRect()
+  const GAP_PX = 24 // between text and 3D
+  const EDGE_L = 24 // "Bỏ qua" button corner
+  const EDGE_R = 64 // chapter dots
+  let lo = textLeft ? (box?.width ? box.right + GAP_PX : w * 0.45) / w : EDGE_L / w
+  let hi = textLeft ? 1 - EDGE_R / w : (box?.width ? box.left - GAP_PX : w * 0.55) / w
+  if (hi - lo < 0.3) [lo, hi] = textLeft ? [0.4, 1 - EDGE_R / w] : [EDGE_L / w, 0.6] // squeezed: overlap the text a bit rather than shrink to a dot
+  return [lo, hi]
+}
+
+type Zone = { x0: number; x1: number; y0: number; y1: number } // NDC box, y up
+const HEADER = 72 // site header height (px) + a little air
+
+// Free screen area for chapter k as an NDC box. Landscape: beside the text column, below the header. Portrait: above
+// the text card (measured inside its own section, so it doesn't matter where the page is scrolled right now).
+function freeZone(k: number, w: number, h: number, portrait: boolean): Zone {
+  if (!portrait) {
+    const [lo, hi] = freeSpan(k, w)
+    return { x0: 2 * lo - 1, x1: 2 * hi - 1, y0: -1 + (2 * 24) / h, y1: 1 - (2 * HEADER) / h }
+  }
+  const card = typeof document === 'undefined' ? null : document.querySelector(`#ch-${k} > div`)
+  const top = card ? card.getBoundingClientRect().top - card.parentElement!.getBoundingClientRect().top : h * 0.5
+  const bottom = THREE.MathUtils.clamp(top - 16, HEADER + h * 0.3, h) // tall card: let the 3D sit behind its top rather than vanish
+  return { x0: -1 + (2 * 16) / w, x1: 1 - (2 * 48) / w, y0: 1 - (2 * bottom) / h, y1: 1 - (2 * HEADER) / h }
+}
+
+// Place a camera looking along `dir` so every point lands inside `zone` (shrunk by `fill`), as large as possible.
+// Camera = ctr − dir·d + right·sx + up·sy. For a point with offset q from ctr, its screen x is
+// (q·right − sx) / ((q·dir + d)·hh), so "x0 ≤ screen x ≤ x1" is linear in sx for a fixed d:
+//   q·right − x1·hh·(q·dir + d) ≤ sx ≤ q·right − x0·hh·(q·dir + d)   (same for y with up, hv, sy).
+// Each axis is solvable once the largest lower bound ≤ the smallest upper bound, which only gets easier as d grows,
+// so: binary-search the smallest workable d, then put sx / sy in the middle of their allowed range. Exact, no drift.
+const UP = new THREE.Vector3(0, 1, 0)
+// minD: never come closer than this. Up close the nearest chapter balloons (perspective) and dwarfs the rest of the
+// road, so roomy screens keep the designed distance and the leftover room just becomes margin.
+function fitView(pts: THREE.Vector3[], dir: THREE.Vector3, zone: Zone, hv: number, hh: number, minD: number, fill = 0.9) {
+  const right = new THREE.Vector3().crossVectors(dir, UP).normalize()
+  const up = new THREE.Vector3().crossVectors(right, dir) // same basis camera.lookAt builds, so the fit matches
+  const ctr = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3())
+  const shrink = (a: number, b: number) => [(a + b) / 2 - ((b - a) / 2) * fill, (a + b) / 2 + ((b - a) / 2) * fill]
+  const [x0, x1] = shrink(zone.x0, zone.x1)
+  const [y0, y1] = shrink(zone.y0, zone.y1)
+  const q = pts.map((p) => {
+    const o = p.clone().sub(ctr)
+    return { r: o.dot(right), u: o.dot(up), f: o.dot(dir) }
+  })
+  const nearest = Math.max(...q.map((o) => -o.f)) // d must keep every point in front of the camera
+  // allowed [lo, hi] for sx and sy at distance d
+  const range = (d: number) => {
+    let xl = -Infinity, xh = Infinity, yl = -Infinity, yh = Infinity
+    for (const o of q) {
+      const z = o.f + d
+      xl = Math.max(xl, o.r - x1 * hh * z)
+      xh = Math.min(xh, o.r - x0 * hh * z)
+      yl = Math.max(yl, o.u - y1 * hv * z)
+      yh = Math.min(yh, o.u - y0 * hv * z)
+    }
+    return { xl, xh, yl, yh, ok: xl <= xh && yl <= yh }
+  }
+  let a = nearest + 1
+  let b = Math.max(a, 50)
+  while (!range(b).ok && b < 1e4) b *= 2
+  for (let i = 0; i < 40; i++) {
+    const m = (a + b) / 2
+    if (range(m).ok) b = m
+    else a = m
+  }
+  const d = Math.max(b, minD)
+  const { xl, xh, yl, yh } = range(d)
+  const cam = ctr.clone().addScaledVector(dir, -d).addScaledVector(right, (xl + xh) / 2).addScaledVector(up, (yl + yh) / 2)
+  return { pos: cam, look: cam.clone().addScaledVector(dir, d), d }
+}
+
+// The space chapter k's object takes: a box around its spot (depth ≈ width: rings and orbits are round).
+function objectPoints(k: number) {
+  const f = FRAME[k] ?? { x: 0, rx: 3.5, ry: 2.5 }
+  const c = new THREE.Vector3(side(k) + f.x, 0, -k * GAP)
+  const pts: THREE.Vector3[] = []
+  for (const dx of [-1, 1]) for (const dy of [-1, 1]) for (const dz of [-1, 1]) pts.push(c.clone().add(new THREE.Vector3(dx * f.rx, dy * f.ry, dz * f.rx)))
+  return pts
+}
+
+// What the finale must show: the road itself, plus each chapter's object around its spot on it.
+function finalePoints(n: number) {
+  const pts = roadCurve(n).getPoints(80)
+  for (let k = 0; k < n - 1; k++) pts.push(...objectPoints(k))
+  return pts
+}
+
+// Landscape: for each chapter, pick the camera distance that fits the object in the free area (and in the height),
+// then slide the camera sideways so the object's centre lands in the middle of that area. Looking straight ahead,
+// a point at world offset dx shows at NDC dx / (d·tan(fov/2)·aspect), which is all this needs.
 // Portrait (phones): the text card sits at the bottom, so the camera parks straight in front of each chapter, further
 // back, and looks below it → the 3D sits centred in the top half instead of half off-screen behind the card.
-const rig = (n: number, portrait: boolean) => {
+const rig = (n: number, w: number, h: number, fov: number) => {
   const last = n - 1
-  const fin = portrait ? FINAL_POS.clone().sub(FINAL_LOOK).multiplyScalar(1.7).add(FINAL_LOOK) : FINAL_POS
-  return {
-    path: new THREE.CatmullRomCurve3(
-      Array.from({ length: n }, (_, k) => (k === last ? fin : portrait ? new THREE.Vector3(side(k), 1, 14 - k * GAP) : new THREE.Vector3(side(k) * 0.35, 1.2 - (k % 2) * 0.8, 9 - k * GAP))),
-    ),
-    look: new THREE.CatmullRomCurve3(
-      Array.from({ length: n }, (_, k) => (k === last ? FINAL_LOOK : portrait ? new THREE.Vector3(side(k), -2.8, -k * GAP) : new THREE.Vector3(side(k) * 0.5, 0, -k * GAP))),
-    ),
+  const portrait = isPortrait(w, h)
+  const aspect = w / h
+  const hv = Math.tan(THREE.MathUtils.degToRad(fov / 2))
+  const hh = hv * aspect
+  const pos: THREE.Vector3[] = []
+  const look: THREE.Vector3[] = []
+  const dist: number[] = []
+  for (let k = 0; k < n; k++) {
+    if (k === last) {
+      const fin = fitView(finalePoints(n), FINAL_DIR, freeZone(k, w, h, portrait), hv, hh, FINAL_REF_D)
+      pos.push(fin.pos)
+      look.push(fin.look)
+      dist.push(BASE_D + Math.max(0, fin.d - FINAL_REF_D)) // further back than designed → fog moves back with it
+    } else if (portrait) {
+      // fit the object into the space above the text card (measured), never closer than designed
+      const fit = fitView(objectPoints(k), PORTRAIT_DIR, freeZone(k, w, h, true), hv, hh, BASE_D)
+      pos.push(fit.pos)
+      look.push(fit.look)
+      dist.push(fit.d)
+    } else {
+      const f = FRAME[k] ?? { x: 0, rx: 3.5, ry: 2.5 }
+      const [lo, hi] = freeSpan(k, w)
+      const c = lo + hi - 1 // centre of the free area, in NDC (−1..1)
+      const half = hi - lo // its half-width, in NDC
+      // never closer than designed: wide / ultrawide screens look like 16:9, only cramped ones back off
+      const d = Math.max(f.rx / (FILL * half * hh), f.ry / (FILL * hv), BASE_D)
+      const x = side(k) + f.x - c * d * hh
+      pos.push(new THREE.Vector3(x, ((1.2 - (k % 2) * 0.8) * d) / BASE_D, d - k * GAP)) // same slight downward tilt at any distance
+      look.push(new THREE.Vector3(x, 0, -k * GAP))
+      dist.push(d)
+    }
   }
+  return { path: new THREE.CatmullRomCurve3(pos), look: new THREE.CatmullRomCurve3(look), dist }
 }
 function CameraRig({ progress, n }: { progress: { p: number }; n: number }) {
   const last = n - 1
-  const portrait = useThree((s) => s.size.width < s.size.height)
-  const { path, look } = useMemo(() => rig(n, portrait), [n, portrait])
+  const { width, height } = useThree((s) => s.size)
+  const fov = useThree((s) => (s.camera as THREE.PerspectiveCamera).fov)
+  // the framing measures the text cards: measure again once web fonts have loaded and changed their size
+  const [fonts, setFonts] = useState(0)
+  useEffect(() => void document.fonts?.ready.then(() => setFonts(1)), [])
+  const { path, look, dist } = useMemo(() => rig(n, width, height, fov), [n, width, height, fov, fonts])
   const pos = useRef(new THREE.Vector3()).current
   const tgt = useRef(new THREE.Vector3()).current
   const cur = useRef(new THREE.Vector3()).current
@@ -53,9 +208,13 @@ function CameraRig({ progress, n }: { progress: { p: number }; n: number }) {
     camera.lookAt(cur)
     // fog hides the chapters behind you on the way; the finale clears it to show the whole road
     const fog = scene.fog as THREE.Fog
-    const open = THREE.MathUtils.smoothstep(progress.p * last, last - 1, last)
-    fog.near = 12 + open * 40
-    fog.far = 40 + open * 120
+    const t = progress.p * last
+    const open = THREE.MathUtils.smoothstep(t, last - 1, last)
+    // the camera stands further back on narrow screens: push the fog back with it so the chapter in view stays clear
+    const i = Math.min(last - 1, Math.max(0, Math.floor(t)))
+    const d = THREE.MathUtils.lerp(dist[i], dist[i + 1], THREE.MathUtils.clamp(t - i, 0, 1)) - BASE_D
+    fog.near = 12 + d + open * 40
+    fog.far = 40 + d + open * 120
   })
   return null
 }
@@ -407,6 +566,19 @@ function Galaxy({ photos, progress, n }: { photos: Photo[]; progress: { p: numbe
   const u = useRef<GalaxyUniforms>({ uBirth: { value: 0 }, uTime: { value: 0 }, uRipple: { value: new THREE.Vector3() }, uRippleT: { value: 99 } }).current
   const mats = useRef({ dust: galaxyPoints(u, 0.07, 0.9), neb: galaxyPoints(u, 1.4, 0.16) }).current
   const bulge = useRef<THREE.Mesh>(null)
+  // an open photo closes by tapping anywhere outside it: off the canvas here (text card, header…), on the canvas via
+  // onPointerMissed below. Also with Esc, and on its own once the reader leaves this chapter.
+  useEffect(() => {
+    if (hot < 0) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setHot(-1)
+    const onDown = (e: PointerEvent) => !(e.target instanceof HTMLCanvasElement) && setHot(-1)
+    addEventListener('keydown', onKey)
+    addEventListener('pointerdown', onDown)
+    return () => {
+      removeEventListener('keydown', onKey)
+      removeEventListener('pointerdown', onDown)
+    }
+  }, [hot])
   useEffect(() => {
     if (hot < 0 || reduced) return
     u.uRipple.value.copy(stars[hot])
@@ -419,6 +591,7 @@ function Galaxy({ photos, progress, n }: { photos: Photo[]; progress: { p: numbe
     u.uBirth.value = birth
     u.uTime.value = reduced ? 0 : now
     u.uRippleT.value += dt
+    if (hot >= 0 && Math.abs(progress.p * (n - 1) - CHAPTER.community) > 0.4) setHot(-1)
     mats.dust.opacity = Math.min(1, birth * 4) * (hot < 0 ? 0.9 : 0.55)
     mats.neb.opacity = Math.min(1, birth * 4) * 0.16
     const flash = reduced ? 0 : Math.sin(Math.PI * Math.min(1, birth / 0.35)) // a brief burst at the core as it's born
@@ -428,7 +601,8 @@ function Galaxy({ photos, progress, n }: { photos: Photo[]; progress: { p: numbe
   })
   return (
     <>
-      <group position={[-0.9, 0, 0]} rotation={[0.85, 0, 0.35]} scale={0.8}>
+      {/* onPointerMissed: a click/tap outside the open photo (empty space, the text card's margins) closes it */}
+      <group position={[-0.9, 0, 0]} rotation={[0.85, 0, 0.35]} scale={0.8} onPointerMissed={() => hot >= 0 && setHot(-1)}>
         <Billboard>
           <mesh ref={bulge} raycast={noHit}>
             <planeGeometry />
@@ -787,15 +961,7 @@ function Station({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: nu
 // past the last one ("the next leg"). Six beacons along it = the six "why Efun" tiles; picking a tile lights its
 // beacon. Hovering the contact buttons sends a pulse of light down the whole road and on into the next leg.
 function Journey({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: number }) {
-  const stops = n - 1 // chapters before the finale
-  const road = useRef(
-    new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side(0), 0, 10), // starts just before chapter 0
-      ...Array.from({ length: stops }, (_, k) => new THREE.Vector3(side(k), k % 2 ? 0.6 : -0.6, -k * GAP)),
-      new THREE.Vector3(0, 1, -(stops - 1) * GAP - 18),
-      new THREE.Vector3(-6, 3, -(stops - 1) * GAP - 40), // the next leg, fading into the dark
-    ]),
-  ).current
+  const road = useRef(roadCurve(n)).current
   const tube = useRef(new THREE.TubeGeometry(road, 400, 0.09, 8, false)).current
   const mat = useRef(new THREE.MeshBasicMaterial({ color: SKY, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })).current
   const beacons = useRef<(THREE.Group | null)[]>([])
@@ -867,7 +1033,6 @@ function Chapters({ progress, n, games, photos, svc }: { progress: { p: number }
   const orbit = useRef<THREE.Group>(null)
   const spin = useRef(0.5)
   const orbitDrag = useDragSpin()
-  const portrait = useThree((s) => s.size.width < s.size.height) // phones: camera centres on each chapter itself
   const [near, setNear] = useState(false) // photos are the heaviest part: only fetch them once the viewer heads their way
   useFrame((_, dt) => {
     const s = reduced ? 0 : dt
@@ -924,7 +1089,7 @@ function Chapters({ progress, n, games, photos, svc }: { progress: { p: number }
       <group position={[side(CHAPTER.community), 0, z(CHAPTER.community)]}>{near && <Galaxy photos={photos} progress={progress} n={n} />}</group>
 
       {/* Dịch vụ: Trạm vũ trụ Efun, turned by the service tiles */}
-      <group position={[side(CHAPTER.services) - (portrait ? 0 : 1.2), 0, z(CHAPTER.services)]}>
+      <group position={[side(CHAPTER.services) + FRAME[CHAPTER.services].x, 0, z(CHAPTER.services)]}>
         <Station svc={svc} progress={progress} n={n} />
       </group>
 
@@ -936,7 +1101,8 @@ function Chapters({ progress, n, games, photos, svc }: { progress: { p: number }
 
 export default function Story3D({ progress, n, games, photos, svc }: { progress: { p: number }; n: number; games: Game[]; photos: Photo[]; svc: Ui }) {
   return (
-    <Canvas dpr={[1, 1.5]} camera={{ fov: 50, position: [0, 1.2, 9] }} aria-hidden>
+    // onCreated + 2 frames: the first picture is on screen → the splash (__root.tsx) may lift
+    <Canvas dpr={[1, 1.5]} camera={{ fov: 50, position: [0, 1.2, 9] }} aria-hidden onCreated={() => requestAnimationFrame(() => requestAnimationFrame(() => window.dispatchEvent(new Event('story3d:ready'))))}>
       <color attach="background" args={['#0a1a3a']} />
       <fog attach="fog" args={['#0a1a3a', 12, 40]} />
       <ambientLight intensity={0.5} />
