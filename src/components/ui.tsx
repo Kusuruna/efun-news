@@ -39,7 +39,7 @@ export const btnGhost =
 
 export function Heading({ eyebrow, title, dark, as: H = 'h2' }: { eyebrow: string; title: ReactNode; dark?: boolean; as?: 'h1' | 'h2' }) {
   return (
-    <div>
+    <div className="reveal">
       <p className={`eyebrow ${dark ? 'text-sky' : 'text-blue'}`}>{eyebrow}</p>
       <H className="mt-3 font-display text-3xl font-extrabold uppercase md:text-5xl">{title}</H>
     </div>

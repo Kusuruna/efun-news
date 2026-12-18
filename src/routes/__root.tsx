@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import Lenis from 'lenis'
 import { HeadContent, Link, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
 import { Footer, Header, LOGO_MARK } from '~/components/layout'
 import { btnPrimary } from '~/components/ui'
@@ -34,6 +35,13 @@ export const Route = createRootRoute({
 
 function Root() {
   const { careers } = Route.useLoaderData()
+  // inertia smooth scroll (wheel/trackpad; touch stays native). Drives the real window scroll, so scroll listeners
+  // and CSS scroll timelines keep working. Off under reduced motion.
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const lenis = new Lenis({ autoRaf: true, anchors: true })
+    return () => lenis.destroy()
+  }, [])
   return (
     <Document>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2">

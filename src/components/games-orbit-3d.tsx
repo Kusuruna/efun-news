@@ -7,15 +7,16 @@ import type { Game } from '~/lib/types'
 import { safeUrl } from '~/lib/format'
 import { LOGO_MARK } from './layout'
 import { OrbitLogo } from './ui'
+import { handoff } from '~/lib/orbit-handoff'
 
 // read once: matchMedia allocates a MediaQueryList per call and this was hit every frame
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-// Intro: the home page's "Khám phá" logo slides down onto this one (<html data-orbit-pending> while it travels).
-// Pending: centre logo hidden, rings + icons collapsed. On arrival the logo swaps in on the exact same pixels, then
-// rings grow out of the centre and icons fly out to the orbit one by one. No ExploreLogo → never pending → plays on view.
+// Intro: the home page's "Khám phá" logo slides down onto this one (see lib/orbit-handoff). While it is still outside
+// the stage: 3D logo hidden, orbit collapsed. Once inside, the whole 3D rig takes over its position/size and rides the
+// rest of the way, rings + icons unfolding with the scroll. No ExploreLogo (other pages / reduced motion) → timed intro.
 type Intro = { t: number } // 0 collapsed .. 1 fully out
-const pending = () => document.documentElement.hasAttribute('data-orbit-pending')
+const pending = () => handoff.active && handoff.pending
 const clamp01 = (x: number) => THREE.MathUtils.clamp(x, 0, 1)
 const easeOut = (x: number) => 1 - (1 - x) ** 3
 const easeOutBack = (x: number) => 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2
@@ -24,8 +25,22 @@ const grow = (t: number, delay: number, len: number) => Math.max(1e-4, easeOut(c
 const HALF = 2.2 // logo plane half-size
 const ca = new THREE.Vector3()
 const cb = new THREE.Vector3()
+const local = new THREE.Matrix4()
 
-function Core({ onReady, intro, stage }: { onReady: () => void; intro: Intro; stage: HTMLElement }) {
+// Moves + scales everything (logo, rings, icons) onto the travelling DOM logo during the hand-off; identity after.
+function Rig({ rig, children }: { rig: React.RefObject<THREE.Group | null>; children: ReactNode }) {
+  useFrame(({ camera, size }) => {
+    const g = rig.current
+    if (!g) return
+    const on = handoff.active && !handoff.pending
+    const upp = (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * camera.position.z) / size.height // world units per px at z=0
+    g.position.set(on ? handoff.x * upp : 0, on ? -handoff.y * upp : 0, 0)
+    g.scale.setScalar(on ? handoff.s : 1)
+  })
+  return <group ref={rig}>{children}</group>
+}
+
+function Core({ onReady, intro, stage, rig }: { onReady: () => void; intro: Intro; stage: HTMLElement; rig: React.RefObject<THREE.Group | null> }) {
   const tex = useTexture(LOGO_MARK)
   const mesh = useRef<THREE.Mesh>(null)
   const rings = useRef<(THREE.Mesh | null)[]>([])
@@ -35,11 +50,12 @@ function Core({ onReady, intro, stage }: { onReady: () => void; intro: Intro; st
     if (!m) return
     m.visible = !pending()
     rings.current.forEach((r, k) => r?.scale.setScalar(grow(intro.t, k * 0.1, 0.4)))
-    // pin the DOM stand-in ([data-orbit-logo]) onto the projected 3D logo: it is the slide-down's landing target
+    // pin the DOM stand-in ([data-orbit-logo]) onto the projected 3D logo at rest (rig undone): the slide-down's target
     const el = stage.querySelector<HTMLElement>('[data-orbit-logo]')
-    if (!el) return
-    ca.set(-HALF, HALF, 0).applyMatrix4(m.matrixWorld).project(camera)
-    cb.set(HALF, -HALF, 0).applyMatrix4(m.matrixWorld).project(camera)
+    if (!el || !rig.current) return
+    local.copy(rig.current.matrixWorld).invert().multiply(m.matrixWorld)
+    ca.set(-HALF, HALF, 0).applyMatrix4(local).project(camera)
+    cb.set(HALF, -HALF, 0).applyMatrix4(local).project(camera)
     el.style.left = `${((ca.x + cb.x) / 4 + 0.5) * size.width}px`
     el.style.top = `${(0.5 - (ca.y + cb.y) / 4) * size.height}px`
     el.style.height = `${((ca.y - cb.y) / 2) * size.height}px`
@@ -114,8 +130,8 @@ function Orbit({ games, drag, stage, intro }: { games: Game[]; drag: Drag; stage
   const v = new THREE.Vector3()
   useFrame((state, dt) => {
     if (!plane.current || !spin.current) return
-    const target = pending() ? 0 : 1
-    intro.t = reduced ? target : clamp01(intro.t + (target ? dt / 1.6 : -dt / 0.5)) // 1.6s out, quick collapse back
+    // hand-off: unfold follows the scroll; otherwise a 1.1s timed intro
+    intro.t = handoff.active ? (handoff.pending ? 0 : handoff.i) : reduced ? 1 : clamp01(intro.t + dt / 1.1)
     ring.current?.scale.setScalar(grow(intro.t, 0.2, 0.4))
     // always orbit (requested); slow, steady, no camera motion — halved under prefers-reduced-motion.
     // Drag adds the pointer delta directly; on release the throw decays back to the auto spin.
@@ -133,7 +149,7 @@ function Orbit({ games, drag, stage, intro }: { games: Game[]; drag: Drag; stage
     items.current.forEach((o, k) => {
       if (!o) return
       // icons fly out from the centre one after another, with a little overshoot
-      const q = easeOutBack(clamp01((intro.t - 0.3 - (k / n) * 0.3) / 0.4))
+      const q = easeOutBack(clamp01((intro.t - 0.1 - (k / n) * 0.35) / 0.45))
       const a = (k / n) * Math.PI * 2
       o.position.set(Math.sin(a) * R * q, 0, Math.cos(a) * R * q)
       const front = (o.getWorldPosition(v).z / R + 1) / 2 // 0 (behind) .. 1 (front)
@@ -214,6 +230,7 @@ export default function GamesOrbit3D({ games }: { games: Game[] }) {
   const onReady = useCallback(() => setReady(true), [])
   const drag = useRef<Drag>({ active: false, lastX: 0, moved: 0, pending: 0, vel: 0 }).current
   const intro = useRef<Intro>({ t: 0 }).current
+  const rig = useRef<THREE.Group>(null)
   const RAD_PER_PX = 0.008
   // ponytail: games without a logo are left out of the orbit (they're still on /games); add a text badge if that becomes common
   const withLogo = games.filter((g) => safeUrl(g.logoUrl))
@@ -266,8 +283,10 @@ export default function GamesOrbit3D({ games }: { games: Game[] }) {
         >
           <Sparkles count={80} scale={[14, 6, 14]} size={3} color="#8dd6f5" speed={reduced ? 0 : 0.4} />
           <FitCamera />
-          <Core onReady={onReady} intro={intro} stage={stage} />
-          <Orbit games={withLogo} drag={drag} stage={stage} intro={intro} />
+          <Rig rig={rig}>
+            <Core onReady={onReady} intro={intro} stage={stage} rig={rig} />
+            <Orbit games={withLogo} drag={drag} stage={stage} intro={intro} />
+          </Rig>
         </Canvas>
       )}
       {/* canvas icons aren't focusable: keyboard / screen-reader users get the same links, shown when focused */}

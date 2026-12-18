@@ -14,11 +14,19 @@ export const Route = createFileRoute('/img')({
         } catch {
           return new Response('bad url', { status: 400 })
         }
-        if (src.protocol !== 'https:' || !HOSTS.has(src.hostname)) return new Response('forbidden', { status: 403 })
+        if (src.protocol !== 'https:' || src.port || !HOSTS.has(src.hostname)) return new Response('forbidden', { status: 403 })
         const res = await fetch(src, { redirect: 'error' }).catch(() => null)
         const type = res?.headers.get('content-type') ?? ''
-        if (!res?.ok || !type.startsWith('image/')) return new Response('not found', { status: 404 })
-        return new Response(res.body, { headers: { 'content-type': type, 'cache-control': 'public, max-age=86400' } })
+        // raster only: an SVG served from our origin could run script (stored XSS)
+        if (!res?.ok || !/^image\/(png|jpe?g|webp|gif|avif)\b/i.test(type)) return new Response('not found', { status: 404 })
+        return new Response(res.body, {
+          headers: {
+            'content-type': type,
+            'cache-control': 'public, max-age=86400',
+            'x-content-type-options': 'nosniff',
+            'content-security-policy': "default-src 'none'; sandbox",
+          },
+        })
       },
     },
   },

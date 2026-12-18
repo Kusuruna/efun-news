@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import 'lenis/dist/lenis.css';
 @plugin '@tailwindcss/typography';
 
 @theme {
@@ -48,6 +49,19 @@
 
 /* home: before three.js is up, the static orbit logo also waits for the "Khám phá" logo to land (visibility keeps its rect) */
 html[data-orbit-pending] [data-orbit-logo] { visibility: hidden; }
+
+/* (smooth anchor scrolling comes from Lenis, see __root.tsx) */
+/* scroll reveal: headings, cards and blocks fade + rise as they scroll in, driven by scroll position (no JS).
+   transform (not `translate`) so Tailwind hover lifts on cards still work. No support / reduced motion → just shown. */
+@keyframes reveal { from { opacity: 0; transform: translateY(48px); } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal, .reveal-kids > * { animation: reveal ease-out both; animation-timeline: view(); animation-range: entry 5% entry 70%; }
+    .reveal-kids > :nth-child(2) { animation-range: entry 12% entry 80%; }
+    .reveal-kids > :nth-child(3) { animation-range: entry 19% entry 90%; }
+    .reveal-kids > :nth-child(n+4) { animation-range: entry 26% entry 100%; }
+  }
+}
 
 .marquee { animation: marquee 30s linear infinite; }
 .marquee:hover { animation-play-state: paused; }

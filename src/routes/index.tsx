@@ -5,6 +5,7 @@ import { Heading, OrbitPoster, JobCard, NewsCard, btnGhost, btnPrimary } from '~
 import { CONTACT, LOGO_MARK } from '~/components/layout'
 import { getArticles, getGames, getJobs } from '~/lib/api'
 import type { Game } from '~/lib/types'
+import { handoff } from '~/lib/orbit-handoff'
 
 export const Route = createFileRoute('/')({
   loader: async () => {
@@ -85,12 +86,12 @@ const PARTNERS = ['Garena', 'Efun', 'MBox', 'Google', 'Facebook', 'TikTok', 'AWS
 // efun/*.jpg: black background → `lighten` blend melts the black into the navy without re-exporting the files.
 const CHAR_CDN = 'https://cdn-img.efun.com.vn/efun-image/web-news'
 const CHARACTERS = [
-  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per9.png`, cls: 'left-[3%] bottom-[30%] w-[24%]' },
-  { src: `${CHAR_CDN}/efun/Quạt.jpg`, cls: 'right-[4%] bottom-[30%] w-[16%] mix-blend-lighten' },
-  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per7.png`, cls: 'left-[16%] bottom-[12%] w-[26%]' },
-  { src: `${CHAR_CDN}/efun/Trường.jpg`, cls: 'right-[18%] bottom-[11%] w-[19%] mix-blend-lighten' },
-  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per11.png`, cls: '-left-[6%] -bottom-[4%] w-[36%]' },
-  { src: `${CHAR_CDN}/efun/AOO.jpg`, cls: '-right-[1%] -bottom-[4%] w-[27%] mix-blend-lighten' },
+  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per9.png`, cls: 'left-[3%] bottom-[36%] w-[24%]' },
+  { src: `${CHAR_CDN}/efun/Quạt.jpg`, cls: 'right-[4%] bottom-[36%] w-[16%] mix-blend-lighten' },
+  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per7.png`, cls: 'left-[16%] bottom-[18%] w-[26%]' },
+  { src: `${CHAR_CDN}/efun/Trường.jpg`, cls: 'right-[18%] bottom-[17%] w-[19%] mix-blend-lighten' },
+  { src: `${CHAR_CDN}/jx1/nhan-vat-2/per11.png`, cls: '-left-[6%] bottom-[2%] w-[36%]' },
+  { src: `${CHAR_CDN}/efun/AOO.jpg`, cls: '-right-[1%] bottom-[2%] w-[27%] mix-blend-lighten' },
 ]
 
 const STATS = [
@@ -99,10 +100,10 @@ const STATS = [
   ['Hài lòng', '99%'],
 ]
 
-// Khám phá → games hand-off: the big Efun mark rides the scroll down into the games orbit, shrinking onto the
-// orbit's centre logo ([data-orbit-logo], kept pinned to the 3D logo). While it travels <html data-orbit-pending>
-// keeps the orbit collapsed; on landing it swaps for the 3D logo on the same pixels and the orbit unfolds
-// (games-orbit-3d Intro). Before JS / under reduced motion nothing is pending: logo sits at its start spot (cropped).
+// Khám phá → games hand-off: the big Efun mark rides the scroll down, shrinking onto the orbit's centre logo
+// ([data-orbit-logo], pinned to the 3D logo at rest). Outside the orbit stage it is this DOM image; once it is fully
+// inside, the 3D rig (logo + rings + icons) takes its exact position/size and rides the rest of the way, the orbit
+// unfolding with the scroll (lib/orbit-handoff). Before JS / under reduced motion: logo sits at its start spot (cropped).
 const EXPLORE_LOGO = 'pointer-events-none absolute -bottom-[38%] left-1/2 aspect-square w-[min(110vw,760px)] -translate-x-1/2'
 function ExploreLogo() {
   const anchor = useRef<HTMLDivElement>(null)
@@ -110,20 +111,37 @@ function ExploreLogo() {
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let raf = 0
+    const root = document.documentElement
     const update = () => {
       raf = 0
+      const tgt = document.querySelector<HTMLElement>('[data-orbit-logo]')
+      if (!tgt) return
       const a = anchor.current!.getBoundingClientRect()
       const section = anchor.current!.parentElement!.getBoundingClientRect()
-      const t = document.querySelector('[data-orbit-logo]')?.getBoundingClientRect()
-      if (!t) return
-      // 0 while Khám phá's bottom is at/below the viewport bottom → 1 when the orbit logo reaches mid-viewport
-      const p = Math.min(1, Math.max(0, (innerHeight - section.bottom) / (innerHeight / 2 + t.top + t.height / 2 - section.bottom)))
+      const t = tgt.getBoundingClientRect()
+      const stage = tgt.parentElement!.getBoundingClientRect()
+      // 0 while Khám phá's bottom is at/below the viewport bottom → 1 once the orbit logo is LAND of the way down the
+      // viewport (≈ games section fully in view)
+      const LAND = 0.72
+      const p = Math.min(1, Math.max(0, (innerHeight - section.bottom) / (innerHeight * (1 - LAND) + t.top + t.height / 2 - section.bottom)))
       const e = p * p * (3 - 2 * p) // smoothstep
+      // the travelling logo's top crosses the stage top here: from then on it fits in the canvas and 3D takes over
+      const eIn = Math.min(0.95, Math.max(0, (stage.top - a.top) / (t.top - a.top)))
+      const inStage = e > 0 && e >= eIn
+      const size = a.width + (t.width - a.width) * e
+      Object.assign(handoff, {
+        active: true,
+        pending: !inStage,
+        x: (a.left + a.width / 2 - (t.left + t.width / 2)) * (1 - e),
+        y: (a.top + a.height / 2 - (t.top + t.height / 2)) * (1 - e),
+        s: size / t.width,
+        i: inStage ? (e - eIn) / (1 - eIn) : 0,
+      })
       const img = logo.current!
-      img.style.transform = `translate(${(t.left - a.left) * e}px, ${(t.top - a.top) * e}px) scale(${1 + (t.width / a.width - 1) * e})`
+      img.style.transform = `translate(${(t.left - a.left) * e}px, ${(t.top - a.top) * e}px) scale(${size / a.width})`
       img.style.filter = `drop-shadow(0 0 80px rgba(63,169,224,${0.55 * (1 - e)}))` // glow fades: the 3D logo has none
-      img.style.opacity = e < 1 ? '1' : '0' // landed: the 3D logo takes over on the same spot
-      document.documentElement.toggleAttribute('data-orbit-pending', e < 1)
+      img.style.opacity = inStage ? '0' : '1'
+      root.toggleAttribute('data-orbit-pending', !inStage) // static poster logo (before three.js loads) waits too
     }
     const onScroll = () => (raf ||= requestAnimationFrame(update))
     update()
@@ -131,7 +149,8 @@ function ExploreLogo() {
     addEventListener('resize', onScroll)
     return () => {
       cancelAnimationFrame(raf)
-      document.documentElement.removeAttribute('data-orbit-pending')
+      handoff.active = false
+      root.removeAttribute('data-orbit-pending')
       removeEventListener('scroll', onScroll)
       removeEventListener('resize', onScroll)
     }
@@ -177,7 +196,7 @@ function Home() {
       </section>
 
       <section aria-label="Số liệu" className="border-t border-white/10 bg-navy text-white">
-        <dl className="mx-auto grid max-w-site grid-cols-3 gap-8 px-4 py-12 md:px-8">
+        <dl className="reveal-kids mx-auto grid max-w-site grid-cols-3 gap-8 px-4 py-12 md:px-8">
           {STATS.map(([k, v]) => (
             <div key={k}>
               <dt className="text-sm text-slate-400">{k}</dt>
@@ -191,12 +210,12 @@ function Home() {
           On scroll it shrinks into the next section, where the same mark sits at the centre of the games orbit. */}
       {/* one navy backdrop for both sections (no seam); the logo overflows Khám phá into the games section */}
       <div className="bg-navy">
-      <section className="relative flex min-h-[720px] flex-col items-center overflow-x-clip px-4 pt-24 text-center text-white motion-reduce:overflow-hidden md:min-h-[860px]">
+      <section className="relative flex min-h-[720px] flex-col items-center overflow-x-clip px-4 pt-12 text-center text-white motion-reduce:overflow-hidden md:min-h-[860px]">
         <p className="eyebrow relative text-sky">Crazy Thinking</p>
-        <h2 className="relative mt-4 font-display text-5xl leading-none font-extrabold uppercase md:text-7xl">
+        <h2 className="reveal relative mt-4 font-display text-5xl leading-none font-extrabold uppercase md:text-7xl">
           Khám phá <span className="text-brand">Efun Corp</span>
         </h2>
-        <p className="relative mt-6 max-w-xl text-lg text-slate-300">
+        <p className="reveal relative mt-6 max-w-xl text-lg text-slate-300">
           Công Ty Cổ Phần Efun là đối tác cùng phát triển các hệ thống nền của các trò chơi trực tuyến với nhiều công ty lớn trên thế giới.
         </p>
         <ExploreLogo />
@@ -206,7 +225,7 @@ function Home() {
       </section>
 
       {games.length > 0 && (
-        <section className="relative overflow-hidden py-24 text-white" onPointerMove={parallax}>
+        <section className="relative min-h-svh overflow-hidden pt-24 pb-40 text-white" onPointerMove={parallax}>
           {/* depth lighting: blue core light behind the orbit + dark vignette at the edges; top faded out so it joins Khám phá */}
           <div aria-hidden className="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,transparent,#000_30%)] bg-[radial-gradient(ellipse_40%_45%_at_50%_62%,rgba(63,169,224,.35),transparent_70%),radial-gradient(ellipse_70%_60%_at_50%_100%,rgba(30,90,180,.35),transparent_70%),radial-gradient(ellipse_at_center,transparent_45%,rgba(2,8,24,.6))]" />
           <GameArt />
@@ -223,7 +242,7 @@ function Home() {
 
       <section className="mx-auto max-w-site px-4 py-24 md:px-8">
         <Heading eyebrow="Lĩnh vực hoạt động" title="Bốn trụ cột của Efun" />
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="reveal-kids mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {PILLARS.map(({ icon: Icon, title, text }) => (
             <article key={title} className="rounded-xl border border-slate-200 p-6 transition hover:-translate-y-1 hover:shadow-xl">
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-brand text-white"><Icon aria-hidden /></div>
@@ -241,7 +260,7 @@ function Home() {
               <Heading eyebrow="Tin tức & Sự kiện" title="Điểm tin Efun" />
               <Link to="/news" className={btnGhost}>Xem tất cả →</Link>
             </div>
-            <div className="mt-12 grid gap-6 md:grid-cols-3">{news.map((a) => <NewsCard key={a.id} a={a} />)}</div>
+            <div className="reveal-kids mt-12 grid gap-6 md:grid-cols-3">{news.map((a) => <NewsCard key={a.id} a={a} />)}</div>
           </div>
         </section>
       )}
@@ -250,7 +269,7 @@ function Home() {
         <div className="text-center"><Heading eyebrow="Partners" title="Đối tác" /></div>
         {/* list twice + per-item padding (not gap) so -50% lands exactly on the copy: seamless loop; pauses on hover.
             mask on a static wrapper (not the moving list) fades the edges instead of a hard crop */}
-        <div className="mt-12 motion-safe:[mask-image:linear-gradient(to_right,transparent,#000_10%,#000_90%,transparent)]">
+        <div className="reveal mt-12 motion-safe:[mask-image:linear-gradient(to_right,transparent,#000_10%,#000_90%,transparent)]">
           <ul className="marquee flex w-max">
             {[...PARTNERS, ...PARTNERS].map((p, k) => (
               <li key={k} aria-hidden={k >= PARTNERS.length || undefined} className="pr-5">
@@ -270,12 +289,12 @@ function Home() {
             <p className="mt-5 text-lg text-slate-600">Môi trường trẻ, sản phẩm thật với hàng trăm nghìn người dùng. Chúng tôi tìm những người dám nghĩ khác.</p>
             <Link to="/careers" className={`${btnPrimary} mt-8`}>Xem tất cả vị trí</Link>
           </div>
-          <div className="space-y-4">{jobs.map((j) => <JobCard key={j.id} j={j} />)}</div>
+          <div className="reveal-kids space-y-4">{jobs.map((j) => <JobCard key={j.id} j={j} />)}</div>
         </section>
       )}
 
       <section className="mx-auto max-w-site px-4 pb-24 md:px-8">
-        <div className="relative overflow-hidden rounded-3xl bg-brand px-8 py-16 text-center text-white md:py-20">
+        <div className="reveal relative overflow-hidden rounded-3xl bg-brand px-8 py-16 text-center text-white md:py-20">
           <div aria-hidden className="absolute -top-20 -right-20 h-72 w-72 rounded-full bg-white/10" />
           <h2 className="relative font-display text-3xl font-extrabold uppercase md:text-5xl">Không giới hạn. Không điểm dừng.</h2>
           <p className="relative mx-auto mt-4 max-w-2xl text-lg text-white/90">Bạn có ý tưởng hợp tác hoặc cần giải pháp? Đội ngũ Efun luôn sẵn sàng.</p>
