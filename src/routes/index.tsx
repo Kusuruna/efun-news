@@ -145,11 +145,17 @@ function Home() {
       step(Math.sign(e.deltaY))
     }
     let y0 = 0
-    const onTouchStart = (e: TouchEvent) => void (y0 = e.touches[0].clientY)
-    const onTouchMove = (e: TouchEvent) => e.touches.length === 1 && e.preventDefault() // 2 fingers: pinch-zoom stays
+    let multi = false // a pinch is never a chapter swipe, even when its last finger lifts
+    const onTouchStart = (e: TouchEvent) => {
+      multi = e.touches.length > 1
+      y0 = e.touches[0].clientY
+    }
+    // pinch-zoomed in → touch is the reader's again (pan around, no chapter jumps); 2 fingers: pinch-zoom stays
+    const zoomed = () => (visualViewport?.scale ?? 1) > 1.01
+    const onTouchMove = (e: TouchEvent) => e.touches.length === 1 && !zoomed() && e.preventDefault()
     const onTouchEnd = (e: TouchEvent) => {
       const dy = y0 - e.changedTouches[0].clientY
-      if (Math.abs(dy) > 40) step(Math.sign(dy))
+      if (Math.abs(dy) > 40 && !multi && !zoomed()) step(Math.sign(dy))
     }
     const KEYS: Record<string, number> = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }
     const onKey = (e: KeyboardEvent) => {
@@ -233,7 +239,7 @@ function Home() {
     {
       eyebrow: '04 · Cộng đồng',
       title: 'Từ trong game bước ra đời thực',
-      text: 'Giải đấu Hoa Sơn Luận Kiếm, Big Offline Quần Anh Hội Tụ: tình anh em từ thế giới ảo được gắn kết ngoài đời. Di chuột vào từng ngôi sao để xem lại khoảnh khắc.',
+      text: 'Giải đấu Hoa Sơn Luận Kiếm, Big Offline Quần Anh Hội Tụ: tình anh em từ thế giới ảo được gắn kết ngoài đời. Di chuột hoặc chạm vào từng ngôi sao để xem lại khoảnh khắc.',
     },
     {
       eyebrow: '05 · Đồng hành',
