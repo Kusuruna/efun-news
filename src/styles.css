@@ -63,3 +63,13 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+/* first-load splash (__root.tsx). splash-out is a failsafe: no JS / hydration error → it still clears after 8s. */
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+.splash { animation: splash-out 0.7s 8s forwards; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes splash-breathe { 50% { transform: scale(1.08); filter: drop-shadow(0 0 24px #3fa9e0aa); } }
+  @keyframes splash-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  .splash-logo { animation: splash-breathe 1.6s ease-in-out infinite; }
+  .splash-bar { animation: splash-slide 1.2s ease-in-out infinite; }
+}

@@ -1,8 +1,8 @@
 // /test storytelling greybox: one fixed canvas, camera flies a spline driven by window scroll (works with Lenis).
 // ponytail: primitives only (boxes/spheres) to judge pacing + camera path; swap each chapter group for real glTF later.
-import { Component, Suspense, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { Billboard, Float, Html, Image, Stars, useTexture } from '@react-three/drei'
+import { Billboard, Environment, Float, Html, Image, Lightformer, Stars, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Game } from '~/lib/types'
 import { safeUrl } from '~/lib/format'
@@ -22,12 +22,24 @@ const side = (k: number) => (k % 2 ? -3.2 : 3.2)
 // along one glowing route. ponytail: hand-placed framing for 16:9-ish screens; recheck if chapters are added.
 const FINAL_POS = new THREE.Vector3(30, 20, 14)
 const FINAL_LOOK = new THREE.Vector3(-9, -3, -30)
+// Portrait (phones): the text card sits at the bottom, so the camera parks straight in front of each chapter, further
+// back, and looks below it → the 3D sits centred in the top half instead of half off-screen behind the card.
+const rig = (n: number, portrait: boolean) => {
+  const last = n - 1
+  const fin = portrait ? FINAL_POS.clone().sub(FINAL_LOOK).multiplyScalar(1.7).add(FINAL_LOOK) : FINAL_POS
+  return {
+    path: new THREE.CatmullRomCurve3(
+      Array.from({ length: n }, (_, k) => (k === last ? fin : portrait ? new THREE.Vector3(side(k), 1, 14 - k * GAP) : new THREE.Vector3(side(k) * 0.35, 1.2 - (k % 2) * 0.8, 9 - k * GAP))),
+    ),
+    look: new THREE.CatmullRomCurve3(
+      Array.from({ length: n }, (_, k) => (k === last ? FINAL_LOOK : portrait ? new THREE.Vector3(side(k), -2.8, -k * GAP) : new THREE.Vector3(side(k) * 0.5, 0, -k * GAP))),
+    ),
+  }
+}
 function CameraRig({ progress, n }: { progress: { p: number }; n: number }) {
   const last = n - 1
-  const path = useRef(
-    new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, k) => (k === last ? FINAL_POS : new THREE.Vector3(side(k) * 0.35, 1.2 - (k % 2) * 0.8, 9 - k * GAP)))),
-  ).current
-  const look = useRef(new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, k) => (k === last ? FINAL_LOOK : new THREE.Vector3(side(k) * 0.5, 0, -k * GAP))))).current
+  const portrait = useThree((s) => s.size.width < s.size.height)
+  const { path, look } = useMemo(() => rig(n, portrait), [n, portrait])
   const pos = useRef(new THREE.Vector3()).current
   const tgt = useRef(new THREE.Vector3()).current
   const cur = useRef(new THREE.Vector3()).current
@@ -81,7 +93,7 @@ const ICON = 1.4
 const hover = { i: -1 } // which game icon the pointer is on (one scene per page) → the orbit slows down
 function GameIcon({ game, i, count, progress, n }: { game: Game; i: number; count: number; progress: { p: number }; n: number }) {
   const gl = useThree((s) => s.gl)
-  const tex = useTexture(`/img?u=${encodeURIComponent(game.logoUrl!)}`) // same-origin proxy: some logo hosts lack CORS
+  const tex = useTexture(`/img?w=256&u=${encodeURIComponent(game.logoUrl!)}`) // same-origin proxy: some logo hosts lack CORS
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = gl.capabilities.getMaxAnisotropy() // stays crisp when the card turns edge-on
   const g = useRef<THREE.Group>(null)
@@ -152,35 +164,55 @@ export type Photo = { src: string; caption: string }
 // what the DOM side has lit up: service tile, "why Efun" tile, contact button hovered
 export type Ui = { on: number; ally: number; boost: boolean }
 
-// "Chòm sao ký ức": each photo is a star, the community is the constellation that links them. Photos hang at different
-// depths (so the pointer-lean gives real parallax), joined to their nearest neighbours by thin lines. Nothing spins.
-// Scroll-in: stars ignite → lines draw themselves → photos rise out of the depth. Any count fits (spread grows).
-const CW = 1.15 // card: 4:3, rounded, frameless
+// "Dải ngân hà ký ức": a four-armed spiral galaxy of particles; the event photos are its big sparkling stars, spread
+// evenly across the disk. Photos stay hidden until the pointer reaches a star, which then
+// blooms into the photo. Nothing moves under the pointer (no spin, no lean) and hit areas are generous, so hover is easy.
+// Scroll-in: the galaxy ignites from the core outward → the memory stars light up.
+const CW = 1.15 // photo card: 4:3, rounded, frameless; bloomed at BLOOM×
 const CH = CW * 0.75
+const BLOOM = 1.7
+const R = 4.6 // galaxy radius
+const TWIST = 0.55 // arm curl per unit radius: open arms, not a tight swirl
+const DUST = 9000 // fine star dust
+const NEB = 220 // big faint glows along the arms: the milky haze that makes it read as a galaxy
 const rand = (i: number, salt: number) => (Math.sin(i * 127.1 + salt * 311.7) * 43758.5453) % 1 // stable pseudo-random, -1..1
-function constellation(m: number) {
-  const cols = Math.ceil(Math.sqrt(m * 1.6))
-  const rows = Math.ceil(m / cols)
-  const pts = Array.from({ length: m }, (_, i) => {
-    const row = Math.floor(i / cols)
-    return new THREE.Vector3(
-      (i % cols - (cols - 1) / 2 + (row % 2) * 0.5) * CW * 1.2 + rand(i, 1) * 0.35,
-      ((rows - 1) / 2 - row) * CH * 1.55 + rand(i, 2) * 0.3,
-      rand(i, 3) * 1.8, // depth spread
-    )
+
+// count particles, radius growing with index (so drawing the first N ignites the galaxy from the core outward)
+function cloud(count: number, spread: number, disk: number, colorAt: (u: number, k: number) => THREE.Color, salt: number) {
+  const pos = new Float32Array(count * 3)
+  const col = new Float32Array(count * 3)
+  for (let k = 0; k < count; k++) {
+    const r = R * (0.06 + 0.94 * Math.pow((k + 1) / count, 1.1))
+    const u = r / R
+    // `disk` share fills the space between the four arms; the inner fifth is a round bulge, so arms grow out of a core
+    const inArm = u > 0.2 && rand(k, 7 + salt) > disk * 2 - 1
+    const a = inArm ? (k % 4) * (Math.PI / 2) + r * TWIST + rand(k, 1 + salt) * spread * (0.5 + u) : rand(k, 8 + salt) * Math.PI
+    const thick = 0.25 * (1 - u * 0.75) // thicker toward the bulge
+    pos.set([Math.cos(a) * r + 0.08 * rand(k, 2 + salt), rand(k, 3 + salt) * thick, Math.sin(a) * r + 0.08 * rand(k, 9 + salt)], k * 3)
+    const c = colorAt(u, k)
+    col.set([c.r, c.g, c.b], k * 3)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  return g
+}
+
+function galaxy(m: number) {
+  const core = new THREE.Color('#fff4e0')
+  const mid = new THREE.Color(SKY)
+  const edge = new THREE.Color(BLUE)
+  const deep = new THREE.Color('#1b4ba0')
+  const c = new THREE.Color()
+  const dust = cloud(DUST, 0.22, 0.2, (u) => c.copy(core).lerp(mid, Math.min(1, u * 2.5)).lerp(edge, Math.max(0, u * 1.6 - 0.6)), 0)
+  const neb = cloud(NEB, 0.12, 0, (u, k) => c.copy(k % 3 ? deep : edge).lerp(core, Math.max(0, 0.5 - u)), 20)
+  // memory stars on a sunflower (golden-angle) layout: evenly spaced across the disk, so none crowd and hover is easy
+  const stars = Array.from({ length: m }, (_, i) => {
+    const r = 1.1 + (R - 1.5) * Math.sqrt((i + 0.5) / m)
+    const a = i * 2.39996
+    return new THREE.Vector3(Math.cos(a) * r, rand(i, 6) * 0.15, Math.sin(a) * r)
   })
-  // each star → its nearest neighbour, every third also → its 2nd nearest; deduped, ordered so the drawing flows
-  const seen = new Set<string>()
-  const edges: [number, number][] = []
-  pts.forEach((pt, i) => {
-    const near = pts.map((q, j) => [j, j === i ? Infinity : pt.distanceTo(q)] as const).sort((x, y) => x[1] - y[1])
-    for (const [j] of near.slice(0, i % 3 ? 1 : 2)) {
-      const key = `${Math.min(i, j)}-${Math.max(i, j)}`
-      if (!seen.has(key)) seen.add(key), edges.push([Math.min(i, j), Math.max(i, j)])
-    }
-  })
-  edges.sort((x, y) => x[0] - y[0])
-  return { pts, edges }
+  return { dust, neb, stars }
 }
 
 let glowTex: THREE.Texture | undefined // soft round glow, drawn once
@@ -198,48 +230,67 @@ const glow = () => {
   return (glowTex = new THREE.CanvasTexture(c))
 }
 
-function PhotoStar({ photo, i, count, at, hot, setHot, progress, n }: { photo: Photo; i: number; count: number; at: THREE.Vector3; hot: number; setHot: (i: number) => void; progress: { p: number }; n: number }) {
+let sparkTex: THREE.Texture | undefined // glow + 4-point flare: reads as "a star you can touch", drawn once
+const sparkle = () => {
+  if (sparkTex) return sparkTex
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const ctx = c.getContext('2d')!
+  ctx.drawImage(glow().image as HTMLCanvasElement, 64, 64)
+  for (const [w, h] of [[256, 6], [6, 256]]) {
+    const g = w > h ? ctx.createLinearGradient(0, 0, 256, 0) : ctx.createLinearGradient(0, 0, 0, 256)
+    g.addColorStop(0, 'rgba(255,255,255,0)')
+    g.addColorStop(0.5, 'rgba(255,255,255,1)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(128 - w / 2, 128 - h / 2, w, h)
+  }
+  return (sparkTex = new THREE.CanvasTexture(c))
+}
+
+const noHit = () => null
+function MemoryStar({ photo, i, at, hot, setHot, progress, n }: { photo: Photo; i: number; at: THREE.Vector3; hot: number; setHot: (i: number) => void; progress: { p: number }; n: number }) {
   const gl = useThree((s) => s.gl)
-  const tex = useTexture(`/img?u=${encodeURIComponent(photo.src)}`) // same-origin proxy: WebGL needs CORS
+  const tex = useTexture(`/img?w=512&u=${encodeURIComponent(photo.src)}`) // same-origin proxy: WebGL needs CORS
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = gl.capabilities.getMaxAnisotropy()
+  const halo = useRef<THREE.Mesh>(null)
+  const hit = useRef<THREE.Mesh>(null)
   const card = useRef<THREE.Group>(null)
   const img = useRef<THREE.Mesh>(null)
-  const halo = useRef<THREE.Mesh>(null)
   const show = useRef(0)
   const pop = useRef(0)
   const dim = useRef(1)
   const me = hot === i
+  const lag = (at.length() / R) * 0.12 // inner stars light first
   useFrame(({ clock }, dt) => {
     const t = local(progress.p, CHAPTER.community, n)
-    const lag = (i / count) * 0.12
-    const star = THREE.MathUtils.smoothstep(t, 0.04 + lag * 0.5, 0.14 + lag * 0.5) // the point of light first
-    const target = THREE.MathUtils.smoothstep(t, 0.2 + lag, 0.36 + lag) // then the photo
     const ease = (v: number, to: number, k: number) => (reduced ? to : THREE.MathUtils.damp(v, to, k, dt))
-    show.current = ease(show.current, target, 6)
-    pop.current = ease(pop.current, +me, 4.5)
-    dim.current = ease(dim.current, hot < 0 || me ? 1 : 0.3, 4.5)
+    show.current = ease(show.current, THREE.MathUtils.smoothstep(t, 0.2 + lag, 0.32 + lag), 6)
+    pop.current = ease(pop.current, +me, 5)
+    dim.current = ease(dim.current, hot < 0 || me ? 1 : 0.35, 4.5)
     const k = show.current
     const h = pop.current
+    const twinkle = reduced ? 1 : 0.8 + Math.sin(clock.elapsedTime * 2.2 + i * 1.7) * 0.2
+    halo.current!.scale.setScalar(Math.max(1e-4, k * (0.9 * twinkle + 1.2 * h)))
+    ;(halo.current!.material as THREE.MeshBasicMaterial).opacity = k * dim.current * (1 - 0.6 * h)
+    // the bloomed card grows out of the star toward the viewer; the hit area grows with it so the hover holds
     const c = card.current!
-    c.visible = k > 0.01
-    c.position.set(0, 0, (1 - k) * -3 + h * 1) // rises out of the depth; hovered drifts toward you
-    c.scale.setScalar(Math.max(1e-4, (0.6 + 0.4 * k) * (1 + 0.3 * h)))
-    ;(img.current!.material as THREE.Material).opacity = k * dim.current
-    const twinkle = reduced ? 1 : 0.85 + Math.sin(clock.elapsedTime * 2 + i * 1.7) * 0.15
-    const hl = halo.current!
-    hl.scale.setScalar(star * (k > 0.5 ? CW * 2.2 * (1 + 0.4 * h) : 0.9))
-    ;(hl.material as THREE.MeshBasicMaterial).opacity = star * twinkle * (0.35 + 0.4 * h) * dim.current
+    c.visible = h > 0.01
+    c.scale.setScalar(Math.max(1e-4, h * BLOOM))
+    c.position.z = h * 0.8
+    ;(img.current!.material as THREE.Material).opacity = h
+    hit.current!.scale.set(Math.max(0.95, h * CW * BLOOM), Math.max(0.95, h * CH * BLOOM), 1) // ≈ star + its glow
+    hit.current!.visible = k > 0.5
   })
   return (
-    <group position={at}>
-      <mesh ref={halo} renderOrder={1}>
+    <Billboard position={at}>
+      <mesh ref={halo} raycast={noHit}>
         <planeGeometry />
-        <meshBasicMaterial map={glow()} color={SKY} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={sparkle()} color="#dff4ff" transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
-      <group
-        ref={card}
-        visible={false}
+      <mesh
+        ref={hit}
         onPointerOver={(ev) => {
           ev.stopPropagation()
           setHot(i)
@@ -251,58 +302,62 @@ function PhotoStar({ photo, i, count, at, hot, setHot, progress, n }: { photo: P
         }}
         onClick={(ev) => {
           ev.stopPropagation()
-          if (show.current > 0.9) window.open(photo.src, '_blank', 'noopener,noreferrer')
+          if (!me) setHot(i) // touch: first tap blooms, second opens
+          else if (pop.current > 0.8) window.open(photo.src, '_blank', 'noopener,noreferrer')
         }}
       >
-        <Image ref={img} texture={tex} scale={[CW, CH]} radius={0.12} transparent opacity={0} renderOrder={2} toneMapped={false} />
+        <planeGeometry />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+      </mesh>
+      <group ref={card} visible={false}>
+        <Image ref={img} texture={tex} scale={[CW, CH]} radius={0.12} transparent opacity={0} renderOrder={2} toneMapped={false} raycast={noHit} />
         {me && (
-          <Html center position={[0, -CH / 2 - 0.25, 0]} pointerEvents="none">
+          <Html center position={[0, -CH / 2 - 0.12, 0]} pointerEvents="none">
             <span className="block w-52 rounded-full bg-navy/80 px-3 py-1 text-center text-xs font-semibold text-white shadow-lg shadow-blue/30 backdrop-blur transition duration-200 starting:translate-y-1 starting:opacity-0">
               {photo.caption}
             </span>
           </Html>
         )}
       </group>
-    </group>
+    </Billboard>
   )
 }
 
-function Constellation({ photos, progress, n }: { photos: Photo[]; progress: { p: number }; n: number }) {
-  const { pts, edges } = useRef(constellation(photos.length)).current
+function Galaxy({ photos, progress, n }: { photos: Photo[]; progress: { p: number }; n: number }) {
+  const { dust, neb, stars } = useRef(galaxy(photos.length)).current
   const [hot, setHot] = useState(-1)
-  const lines = useRef<THREE.LineSegments>(null)
-  const lit = useRef<THREE.LineSegments>(null)
-  const geo = useRef(new THREE.BufferGeometry().setFromPoints(edges.flatMap(([a, b]) => [pts[a], pts[b]]))).current
-  const litGeo = useRef(new THREE.BufferGeometry()).current
-  // lines touching the hovered photo, drawn brighter on top
-  const litFor = useRef(-2)
+  const points = useRef<THREE.Points>(null)
+  const bulge = useRef<THREE.Mesh>(null)
   useFrame(() => {
     const t = local(progress.p, CHAPTER.community, n)
-    const draw = THREE.MathUtils.smoothstep(t, 0.1, 0.3) // lines draw themselves in order
-    geo.setDrawRange(0, Math.floor(draw * edges.length) * 2)
-    ;(lines.current!.material as THREE.LineBasicMaterial).opacity = hot < 0 ? 0.35 : 0.12
-    if (litFor.current !== hot) {
-      litFor.current = hot
-      litGeo.setFromPoints(edges.filter((e) => e.includes(hot)).flatMap(([a, b]) => [pts[a], pts[b]]))
-    }
-    lit.current!.visible = hot >= 0
+    const ignite = THREE.MathUtils.smoothstep(t, 0.04, 0.3)
+    dust.setDrawRange(0, Math.floor(ignite * DUST))
+    neb.setDrawRange(0, Math.floor(ignite * NEB))
+    ;(points.current!.material as THREE.PointsMaterial).opacity = hot < 0 ? 0.9 : 0.5
+    ;(bulge.current!.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.smoothstep(t, 0.04, 0.2) * 0.85
   })
   return (
-    <>
-      <lineSegments ref={lines} geometry={geo}>
-        <lineBasicMaterial color={SKY} transparent opacity={0.35} depthWrite={false} toneMapped={false} />
-      </lineSegments>
-      <lineSegments ref={lit} geometry={litGeo} visible={false}>
-        <lineBasicMaterial color="#ffffff" transparent opacity={0.9} depthWrite={false} toneMapped={false} />
-      </lineSegments>
+    <group position={[-0.9, 0, 0]} rotation={[0.85, 0, 0.35]} scale={0.8}>
+      <Billboard>
+        <mesh ref={bulge} raycast={noHit} scale={2.8}>
+          <planeGeometry />
+          <meshBasicMaterial map={glow()} color="#d6ecff" transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </mesh>
+      </Billboard>
+      <points ref={points} geometry={dust} raycast={noHit}>
+        <pointsMaterial map={glow()} size={0.07} vertexColors transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </points>
+      <points geometry={neb} raycast={noHit}>
+        <pointsMaterial map={glow()} size={1.4} vertexColors transparent opacity={0.16} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </points>
       {photos.map((ph, i) => (
         <SkipOnError key={ph.src + i}>
           <Suspense fallback={null}>
-            <PhotoStar photo={ph} i={i} count={photos.length} at={pts[i]} hot={hot} setHot={setHot} progress={progress} n={n} />
+            <MemoryStar photo={ph} i={i} at={stars[i]} hot={hot} setHot={setHot} progress={progress} n={n} />
           </Suspense>
         </SkipOnError>
       ))}
-    </>
+    </group>
   )
 }
 
@@ -367,9 +422,65 @@ const local = (p: number, k: number, n: number) => THREE.MathUtils.clamp(p * (n 
 // Chapter 3 · "Trạm vũ trụ Efun": one hub (the platform) with four docked modules (the services). Picking a service
 // tile turns the station the short way round until that module faces you; its windows light up, the others dim.
 // It only turns when asked — no idle spin.
-const HULL = new THREE.MeshStandardMaterial({ color: '#c9d4e2', metalness: 0.65, roughness: 0.35 })
-const TRIM = new THREE.MeshStandardMaterial({ color: BLUE, metalness: 0.5, roughness: 0.3 })
-const SOLAR = new THREE.MeshStandardMaterial({ color: '#1b4ba0', metalness: 0.8, roughness: 0.25, emissive: '#0b2a5c', emissiveIntensity: 0.4 })
+// Surface detail is painted on small canvases (no texture files): hull plates with seams, solar cells in a grid.
+// ponytail: procedural look; swap for a modelled glTF station if design ever provides one.
+const paint = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => {
+  if (typeof document === 'undefined') return null // module also loads during SSR
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h })
+  draw(c.getContext('2d')!)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  return t
+}
+const plates = paint(256, 256, (c) => {
+  c.fillStyle = '#e9edf2'
+  c.fillRect(0, 0, 256, 256)
+  for (let r = 0; r < 4; r++)
+    for (let k = 0; k < 4; k++) {
+      c.fillStyle = `hsl(212 12% ${80 + ((r * 7 + k * 3) % 5) * 3}%)` // plates differ a touch in tone
+      c.fillRect(k * 64 + ((r % 2) * 32) + 2, r * 64 + 2, 60, 60)
+    }
+})
+const cells = paint(128, 128, (c) => {
+  c.fillStyle = '#0a1f4d'
+  c.fillRect(0, 0, 128, 128)
+  for (let y = 0; y < 8; y++)
+    for (let x = 0; x < 4; x++) {
+      const g = c.createLinearGradient(0, y * 16, 0, y * 16 + 15)
+      g.addColorStop(0, '#2a5bb5')
+      g.addColorStop(1, '#123a85')
+      c.fillStyle = g
+      c.fillRect(x * 32 + 1, y * 16 + 1, 30, 14)
+    }
+})
+const radiator = paint(64, 64, (c) => {
+  c.fillStyle = '#eef1f5'
+  c.fillRect(0, 0, 64, 64)
+  c.fillStyle = '#b9c2cd'
+  for (let y = 0; y < 64; y += 8) c.fillRect(0, y, 64, 2) // coolant tubes
+})
+// same plate canvas as a bump map: the seams between plates read as raised edges in the light
+const HULL = new THREE.MeshStandardMaterial({ color: '#ffffff', map: plates, bumpMap: plates, bumpScale: 3, metalness: 0.55, roughness: 0.4 })
+const HATCH = new THREE.MeshStandardMaterial({ color: '#6b7787', metalness: 0.5, roughness: 0.5, side: THREE.DoubleSide })
+const RAD = new THREE.MeshStandardMaterial({ map: radiator, metalness: 0.1, roughness: 0.6 })
+const PORT = new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false }) // warm cabin light behind the portholes
+const TRIM = new THREE.MeshStandardMaterial({ color: '#b4bfcc', metalness: 0.6, roughness: 0.35 }) // bare metal: rings, caps, truss
+const FOIL = new THREE.MeshStandardMaterial({ color: '#d9a441', metalness: 0.7, roughness: 0.4 }) // not fully metal: stays gold, never mirrors black space // gold insulation blanket
+const SOLAR = new THREE.MeshStandardMaterial({ map: cells, metalness: 0.6, roughness: 0.2, emissive: '#0b2a5c', emissiveIntensity: 0.25 })
+// Dish antenna: a real parabolic bowl (y = 0.9·r², lathed), visible from both sides, with rim, feed horn at the
+// focus (f = 1 / (4·0.9)) and three struts holding it.
+const DISH_R = 0.34
+const DISH_F = 1 / (4 * 0.9)
+const DISH = new THREE.LatheGeometry(Array.from({ length: 13 }, (_, i) => new THREE.Vector2((DISH_R * i) / 12, 0.9 * ((DISH_R * i) / 12) ** 2)), 40)
+const DISH_MAT = new THREE.MeshStandardMaterial({ color: '#f1f4f8', metalness: 0.3, roughness: 0.5, side: THREE.DoubleSide })
+const STRUTS = [0, 1, 2].map((k) => {
+  const a = (k * Math.PI * 2) / 3
+  const from = new THREE.Vector3(Math.cos(a) * DISH_R * 0.9, 0.9 * (DISH_R * 0.9) ** 2, Math.sin(a) * DISH_R * 0.9)
+  const d = new THREE.Vector3(0, DISH_F, 0).sub(from)
+  return { pos: from.clone().addScaledVector(d, 0.5), q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()), len: d.length() }
+})
+const NAV = ['#ff3b3b', '#3bff7a'].map((color) => new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true })) // port / starboard
 const ARM = 2.6 // hub centre → module centre
 
 // service-specific kit on top of / in front of a module (local: +z faces out, +y up)
@@ -377,13 +488,25 @@ function ModuleKit({ k, glass }: { k: number; glass: THREE.Material }) {
   if (k === 0)
     // online services: a dish antenna
     return (
-      <group position={[0.15, 0.42, 0]}>
-        <mesh position={[0, 0.12, 0]} material={HULL}>
-          <cylinderGeometry args={[0.03, 0.03, 0.25, 8]} />
+      <group position={[0.15, 0.36, 0]}>
+        <mesh position={[0, 0.12, 0]} material={TRIM}>
+          <cylinderGeometry args={[0.03, 0.045, 0.26, 12]} />
         </mesh>
-        <mesh position={[0, 0.3, 0.05]} rotation={[-0.9, 0, 0]} material={HULL}>
-          <sphereGeometry args={[0.32, 24, 12, 0, Math.PI * 2, 0, Math.PI / 3.2]} />
-        </mesh>
+        {/* tilted out and up, toward the viewer when this module faces front */}
+        <group position={[0, 0.27, 0]} rotation={[0.75, 0, 0]}>
+          <mesh geometry={DISH} material={DISH_MAT} />
+          <mesh position={[0, 0.9 * DISH_R ** 2, 0]} rotation={[Math.PI / 2, 0, 0]} material={TRIM}>
+            <torusGeometry args={[DISH_R, 0.012, 8, 48]} />
+          </mesh>
+          {STRUTS.map((t, i) => (
+            <mesh key={i} position={t.pos} quaternion={t.q} material={TRIM}>
+              <cylinderGeometry args={[0.006, 0.006, t.len, 6]} />
+            </mesh>
+          ))}
+          <mesh position={[0, DISH_F, 0]} material={TRIM}>
+            <cylinderGeometry args={[0.03, 0.02, 0.07, 12]} />
+          </mesh>
+        </group>
       </group>
     )
   if (k === 1)
@@ -407,7 +530,7 @@ function ModuleKit({ k, glass }: { k: number; glass: THREE.Material }) {
   // hosting: a server rack with rows of status lights
   return (
     <group position={[0, 0.62, 0]}>
-      <mesh material={TRIM}>
+      <mesh material={HULL}>
         <boxGeometry args={[0.6, 0.42, 0.32]} />
       </mesh>
       {[0, 1, 2].map((r) =>
@@ -442,6 +565,8 @@ function Station({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: nu
       lit.current[k] = reduced ? +(svc.on === k) : THREE.MathUtils.damp(lit.current[k], +(svc.on === k), 4, dt)
       g.emissiveIntensity = 0.15 + 1.9 * lit.current[k]
     })
+    const blink = reduced || (clock.elapsedTime % 1.6) < 0.12 ? 1 : 0.15 // short flash, like real nav strobes
+    NAV.forEach((m) => (m.opacity = blink))
   })
   return (
     <group ref={rig} rotation={[0.28, 0, 0]}>
@@ -458,24 +583,56 @@ function Station({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: nu
         </group>
       </Billboard>
       <group ref={turn}>
-        {/* hub + docking ring + top dome */}
+        {/* hub + gold insulation band + docking ring + top dome */}
         <mesh material={HULL}>
           <cylinderGeometry args={[0.85, 0.85, 0.6, 48]} />
         </mesh>
+        <mesh material={FOIL}>
+          <cylinderGeometry args={[0.87, 0.87, 0.18, 48]} />
+        </mesh>
         <mesh rotation={[Math.PI / 2, 0, 0]} material={TRIM}>
-          <torusGeometry args={[1.08, 0.07, 12, 64]} />
+          <torusGeometry args={[1.08, 0.05, 12, 64]} />
         </mesh>
         <mesh position={[0, 0.3, 0]} material={HULL}>
           <sphereGeometry args={[0.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
         </mesh>
+        {/* ring of lit portholes, offset so none sits on an arm */}
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = ((i + 0.5) / 12) * Math.PI * 2
+          return (
+            <mesh key={i} position={[Math.sin(a) * 0.855, 0.19, Math.cos(a) * 0.855]} rotation={[0, a, 0]} material={PORT}>
+              <circleGeometry args={[0.045, 16]} />
+            </mesh>
+          )
+        })}
         {/* keel: mast + solar wings below */}
         <mesh position={[0, -1.2, 0]} material={HULL}>
           <cylinderGeometry args={[0.05, 0.05, 1.8, 8]} />
         </mesh>
+        <mesh position={[0, -1.65, 0]} material={TRIM}>
+          <boxGeometry args={[4.9, 0.06, 0.06]} />
+        </mesh>
+        {/* radiator wing across the mast (perpendicular to the solar arrays) */}
+        <mesh position={[0, -1.05, 0]} material={RAD}>
+          <boxGeometry args={[0.32, 0.015, 1.4]} />
+        </mesh>
+        {/* rotary joints where each solar wing meets the truss */}
         {[-1, 1].map((sd) => (
-          <mesh key={sd} position={[sd * 1.05, -1.65, 0]} material={SOLAR}>
-            <boxGeometry args={[1.6, 0.55, 0.03]} />
+          <mesh key={sd} position={[sd * 0.22, -1.65, 0]} rotation={[0, 0, Math.PI / 2]} material={TRIM}>
+            <cylinderGeometry args={[0.08, 0.08, 0.16, 16]} />
           </mesh>
+        ))}
+        {[-1, 1].map((sd, i) => (
+          <group key={sd}>
+            {[0, 1].map((j) => (
+              <mesh key={j} position={[sd * (0.75 + j * 0.92), -1.65, 0]} rotation={[0.35, 0, 0]} material={SOLAR}>
+                <boxGeometry args={[0.86, 0.95, 0.02]} />
+              </mesh>
+            ))}
+            <mesh position={[sd * 2.47, -1.65, 0]} material={NAV[i]}>
+              <sphereGeometry args={[0.045, 12, 12]} />
+            </mesh>
+          </group>
         ))}
         {/* four modules on arms, one per service */}
         {[0, 1, 2, 3].map((k) => (
@@ -486,12 +643,48 @@ function Station({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: nu
             <group position={[0, 0, ARM]}>
               {/* pod lies across the arm */}
               <mesh rotation={[0, 0, Math.PI / 2]} material={HULL}>
-                <capsuleGeometry args={[0.4, 0.9, 8, 24]} />
+                <cylinderGeometry args={[0.38, 0.38, 1.1, 32]} />
               </mesh>
+              {[-1, 1].map((e) => (
+                <group key={e}>
+                  <mesh position={[e * 0.62, 0, 0]} rotation={[0, 0, (-e * Math.PI) / 2]} material={TRIM}>
+                    <cylinderGeometry args={[0.24, 0.38, 0.14, 32]} />
+                  </mesh>
+                  <mesh position={[e * 0.42, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={FOIL}>
+                    <cylinderGeometry args={[0.39, 0.39, 0.12, 32]} />
+                  </mesh>
+                </group>
+              ))}
               {/* window band */}
-              <mesh position={[0, 0, 0.39]} material={glass[k]}>
-                <boxGeometry args={[1.0, 0.1, 0.04]} />
+              <mesh position={[0, 0, 0.38]} material={glass[k]}>
+                <boxGeometry args={[0.6, 0.1, 0.04]} />
               </mesh>
+              {/* docking hatches at both ends */}
+              {[-1, 1].map((e) => (
+                <group key={e} position={[e * 0.695, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+                  <mesh material={TRIM}>
+                    <torusGeometry args={[0.17, 0.022, 8, 32]} />
+                  </mesh>
+                  <mesh material={HATCH}>
+                    <circleGeometry args={[0.16, 32]} />
+                  </mesh>
+                </group>
+              ))}
+              {/* EVA handrail under the window, on two stand-offs */}
+              <mesh position={[0, -0.22, 0.37]} rotation={[0, 0, Math.PI / 2]} material={TRIM}>
+                <cylinderGeometry args={[0.012, 0.012, 0.7, 6]} />
+              </mesh>
+              {[-0.3, 0.3].map((x) => (
+                <mesh key={x} position={[x, -0.21, 0.345]} material={TRIM}>
+                  <boxGeometry args={[0.02, 0.02, 0.05]} />
+                </mesh>
+              ))}
+              {/* equipment boxes on the underside */}
+              {[-0.22, 0.2].map((x, i) => (
+                <mesh key={x} position={[x, -0.4, i ? 0.05 : -0.04]} material={i ? FOIL : HULL}>
+                  <boxGeometry args={[0.22, 0.08, 0.18]} />
+                </mesh>
+              ))}
               <ModuleKit k={k} glass={glass[k]} />
             </group>
           </group>
@@ -523,7 +716,10 @@ function Journey({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: nu
   const glowAmt = useRef(0)
   const phase = useRef(0)
   const at = useRef(new THREE.Vector3()).current
-  const BEACON_T = [0.1, 0.22, 0.34, 0.46, 0.58, 0.7] // spread along the travelled part of the road
+  // beacons sit halfway between consecutive control points (start, chapters…, next leg) — never on a chapter, so
+  // their glow can't cover its 3D. getPoint (not getPointAt): parameter j/(points-1) is exactly control point j.
+  const segs = road.points.length - 1
+  const BEACON_U = [0, 1, 2, 3, 4, 5].map((j) => (j + 0.5) / segs)
   useFrame((_, dt) => {
     const t = local(progress.p, CHAPTER.cta, n)
     const draw = THREE.MathUtils.smoothstep(t, 0.0, 0.45)
@@ -533,9 +729,9 @@ function Journey({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: nu
     mat.opacity = 0.55 + 0.45 * glowAmt.current
     beacons.current.forEach((b, i) => {
       if (!b) return
-      const show = THREE.MathUtils.smoothstep(draw, BEACON_T[i] / 0.8, BEACON_T[i] / 0.8 + 0.08) // appear as the road reaches them
+      const show = THREE.MathUtils.smoothstep(draw, BEACON_U[i], BEACON_U[i] + 0.06) // appear as the road reaches them (≈)
       lit.current[i] = ease(lit.current[i], +(svc.ally === i), 4)
-      b.scale.setScalar(Math.max(1e-4, show * (1 + 1.4 * lit.current[i])))
+      b.scale.setScalar(Math.max(1e-4, show * (1 + 0.7 * lit.current[i])))
       const h = halos.current[i]
       if (h) (h.material as THREE.MeshBasicMaterial).opacity = show * (0.35 + 0.65 * lit.current[i])
     })
@@ -552,14 +748,14 @@ function Journey({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: nu
   return (
     <>
       <mesh geometry={tube} material={mat} />
-      {BEACON_T.map((bt, i) => (
-        <group key={i} ref={(g) => void (beacons.current[i] = g)} position={road.getPointAt(bt)}>
+      {BEACON_U.map((u, i) => (
+        <group key={i} ref={(g) => void (beacons.current[i] = g)} position={road.getPoint(u)}>
           <mesh>
             <octahedronGeometry args={[0.35, 0]} />
             <meshBasicMaterial color="#ffffff" toneMapped={false} />
           </mesh>
           <Billboard>
-            <mesh ref={(m) => void (halos.current[i] = m)} scale={4}>
+            <mesh ref={(m) => void (halos.current[i] = m)} scale={2.4}>
               <planeGeometry />
               <meshBasicMaterial map={glow()} color={SKY} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
             </mesh>
@@ -580,19 +776,15 @@ function Journey({ svc, progress, n }: { svc: Ui; progress: { p: number }; n: nu
 function Chapters({ progress, n, games, photos, svc }: { progress: { p: number }; n: number; games: Game[]; photos: Photo[]; svc: Ui }) {
   const planet = useRef<THREE.Group>(null)
   const orbit = useRef<THREE.Group>(null)
-  const sky = useRef<THREE.Group>(null)
   const spin = useRef(0.5)
   const orbitDrag = useDragSpin()
+  const portrait = useThree((s) => s.size.width < s.size.height) // phones: camera centres on each chapter itself
   const [near, setNear] = useState(false) // photos are the heaviest part: only fetch them once the viewer heads their way
-  useFrame(({ pointer }, dt) => {
+  useFrame((_, dt) => {
     const s = reduced ? 0 : dt
     planet.current!.rotation.y += s * 0.6 // full 360° spin (back face is un-mirrored in LogoBadge)
     spin.current = THREE.MathUtils.damp(spin.current, hover.i < 0 ? 0.5 : 0.06, 4, dt) // eases to a crawl on hover
     orbitDrag.step(orbit.current!, reduced ? 0 : spin.current, dt)
-    // the constellation leans a touch toward the pointer: photos at different depths shift apart (parallax), no spin
-    const sk = sky.current!
-    sk.rotation.x = THREE.MathUtils.damp(sk.rotation.x, reduced ? 0 : -pointer.y * 0.12, 3, dt)
-    sk.rotation.y = THREE.MathUtils.damp(sk.rotation.y, reduced ? 0 : pointer.x * 0.18, 3, dt)
     if (!near && progress.p * (n - 1) > CHAPTER.community - 1.4) setNear(true)
   })
   const z = (k: number) => -k * GAP
@@ -639,11 +831,11 @@ function Chapters({ progress, n, games, photos, svc }: { progress: { p: number }
         </group>
       </group>
 
-      {/* Cộng đồng: "chòm sao ký ức", event photos as stars joined into one constellation */}
-      <group ref={sky} position={[side(CHAPTER.community), 0, z(CHAPTER.community)]}>{near && <Constellation photos={photos} progress={progress} n={n} />}</group>
+      {/* Cộng đồng: "dải ngân hà ký ức", event photos as the bright stars along its arms */}
+      <group position={[side(CHAPTER.community), 0, z(CHAPTER.community)]}>{near && <Galaxy photos={photos} progress={progress} n={n} />}</group>
 
       {/* Dịch vụ: Trạm vũ trụ Efun, turned by the service tiles */}
-      <group position={[side(CHAPTER.services), 0, z(CHAPTER.services)]}>
+      <group position={[side(CHAPTER.services) - (portrait ? 0 : 1.2), 0, z(CHAPTER.services)]}>
         <Station svc={svc} progress={progress} n={n} />
       </group>
 
@@ -660,6 +852,13 @@ export default function Story3D({ progress, n, games, photos, svc }: { progress:
       <fog attach="fog" args={['#0a1a3a', 12, 40]} />
       <ambientLight intensity={0.5} />
       <directionalLight position={[5, 8, 5]} intensity={2} />
+      <directionalLight position={[-6, -2, -4]} intensity={0.8} color={SKY} />
+      {/* built once from a few light panels (no HDR download): gives the station's metal and foil something to reflect */}
+      <Environment resolution={128}>
+        <Lightformer intensity={3} position={[6, 6, 4]} scale={[8, 4, 1]} />
+        <Lightformer intensity={1.5} color={SKY} position={[-6, 0, -2]} scale={[4, 10, 1]} />
+        <Lightformer intensity={0.6} color={BLUE} position={[0, -6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
+      </Environment>
       <Stars radius={80} depth={60} count={2500} factor={3} fade speed={reduced ? 0 : 0.5} />
       <CameraRig progress={progress} n={n} />
       <Chapters progress={progress} n={n} games={games} photos={photos} svc={svc} />

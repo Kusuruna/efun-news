@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { getLenis } from '~/lib/lenis'
 import { HeadContent, Link, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
 import { Footer, Header, LOGO_MARK } from '~/components/layout'
@@ -38,8 +38,25 @@ function Root() {
   // inertia smooth scroll (wheel/trackpad; touch stays native). Drives the real window scroll, so scroll listeners
   // and CSS scroll timelines keep working. Off under reduced motion.
   useEffect(() => void getLenis(), []) // root never unmounts: no teardown
+  // splash: SSR'd so it shows before JS; lifts once the first page load (images, fonts, scripts) finishes.
+  // Root never remounts, so client-side navigation never shows it again.
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (document.readyState === 'complete') return setLoaded(true)
+    const done = () => setLoaded(true)
+    addEventListener('load', done)
+    return () => removeEventListener('load', done)
+  }, [])
   return (
     <Document>
+      <div aria-hidden className={`splash fixed inset-0 z-[60] grid place-items-center bg-navy transition-[opacity,visibility] duration-700 ${loaded ? 'invisible opacity-0' : ''}`}>
+        <div className="grid justify-items-center gap-8">
+          <img src={LOGO_MARK} alt="" width={96} height={96} className="splash-logo h-24 w-24 object-contain" />
+          <div className="h-0.5 w-40 overflow-hidden rounded-full bg-white/10">
+            <div className="splash-bar h-full w-2/5 rounded-full bg-brand" />
+          </div>
+        </div>
+      </div>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2">
         Bỏ qua tới nội dung
       </a>

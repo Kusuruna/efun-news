@@ -15,7 +15,6 @@ export const CONTACT = {
 const NAV = [
   { to: '/', label: 'Trang chủ' },
   { to: '/about-us', label: 'Về chúng tôi' },
-  { to: '/service', label: 'Dịch vụ' },
   { to: '/games', label: 'Games' },
   { to: '/news', label: 'Tin tức' },
   { to: '/careers', label: 'Tuyển dụng' },
@@ -100,7 +99,6 @@ export function Footer({ careers }: { careers: boolean }) {
           <h2 className="font-display text-sm font-semibold tracking-wider text-white uppercase">Công ty</h2>
           <ul className="mt-4 space-y-3 text-sm">
             <li><Link to="/about-us" className={a}>Về chúng tôi</Link></li>
-            <li><Link to="/service" className={a}>Dịch vụ</Link></li>
             <li><Link to="/games" className={a}>Games</Link></li>
             {careers && <li><Link to="/careers" className={a}>Tuyển dụng</Link></li>}
           </ul>
