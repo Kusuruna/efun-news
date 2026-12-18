@@ -1,6 +1,6 @@
 // /test storytelling greybox: one fixed canvas, camera flies a spline driven by window scroll (works with Lenis).
 // ponytail: primitives only (boxes/spheres) to judge pacing + camera path; swap each chapter group for real glTF later.
-import { Component, Suspense, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Billboard, Environment, Float, Html, Image, Lightformer, Stars, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
@@ -167,7 +167,9 @@ export type Ui = { on: number; ally: number; boost: boolean }
 // "Dải ngân hà ký ức": a four-armed spiral galaxy of particles; the event photos are its big sparkling stars, spread
 // evenly across the disk. Photos stay hidden until the pointer reaches a star, which then
 // blooms into the photo. Nothing moves under the pointer (no spin, no lean) and hit areas are generous, so hover is easy.
-// Scroll-in: the galaxy ignites from the core outward → the memory stars light up.
+// Scroll-in (once): the dust, packed into the core, unwinds into the four arms with a flash → the memory stars light up.
+// Then: every dust grain twinkles on its own beat (GPU), a hovered star sends a ripple of light across the disk, and a
+// shooting star crosses now and then. Reduced motion: born at once, no twinkle/ripple/meteors.
 const CW = 1.15 // photo card: 4:3, rounded, frameless; bloomed at BLOOM×
 const CH = CW * 0.75
 const BLOOM = 1.7
@@ -181,7 +183,9 @@ const rand = (i: number, salt: number) => (Math.sin(i * 127.1 + salt * 311.7) * 
 function cloud(count: number, spread: number, disk: number, colorAt: (u: number, k: number) => THREE.Color, salt: number) {
   const pos = new Float32Array(count * 3)
   const col = new Float32Array(count * 3)
+  const seed = new Float32Array(count)
   for (let k = 0; k < count; k++) {
+    seed[k] = rand(k, 11 + salt) * 0.5 + 0.5
     const r = R * (0.06 + 0.94 * Math.pow((k + 1) / count, 1.1))
     const u = r / R
     // `disk` share fills the space between the four arms; the inner fifth is a round bulge, so arms grow out of a core
@@ -195,6 +199,7 @@ function cloud(count: number, spread: number, disk: number, colorAt: (u: number,
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1))
   return g
 }
 
@@ -249,7 +254,78 @@ const sparkle = () => {
 }
 
 const noHit = () => null
-function MemoryStar({ photo, i, at, hot, setHot, progress, n }: { photo: Photo; i: number; at: THREE.Vector3; hot: number; setHot: (i: number) => void; progress: { p: number }; n: number }) {
+const BIRTH = 1.6 // s: dust unwinding from the core into the arms
+
+type GalaxyUniforms = { uBirth: { value: number }; uTime: { value: number }; uRipple: { value: THREE.Vector3 }; uRippleT: { value: number } }
+// PointsMaterial + three injections: birth swirl (position), own-beat twinkle and the hover ripple (size + brightness)
+function galaxyPoints(u: GalaxyUniforms, size: number, opacity: number) {
+  const m = new THREE.PointsMaterial({ map: glow(), size, vertexColors: true, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u)
+    sh.vertexShader = sh.vertexShader
+      .replace('void main() {', `attribute float aSeed;
+uniform float uBirth, uTime, uRippleT;
+uniform vec3 uRipple;
+void main() {`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+float b = clamp(uBirth * 1.5 - length(position.xz) / ${R.toFixed(1)} * 0.5, 0.0, 1.0); // the core settles first
+b = 1.0 - pow(1.0 - b, 3.0);
+float ang = (1.0 - b) * 2.4;
+transformed.xz = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * transformed.xz * mix(0.04, 1.0, b);
+transformed.y *= b;
+float tw = 0.7 + 0.3 * sin(uTime * (1.2 + aSeed * 2.8) + aSeed * 40.0);
+float wave = exp(-pow((distance(position, uRipple) - uRippleT * 3.5) * 2.5, 2.0)) * exp(-uRippleT * 0.9);`)
+      .replace('gl_PointSize = size;', `vColor.xyz *= 0.45 + 0.55 * tw + wave * 2.2;
+gl_PointSize = size * (tw + wave * 1.3);`)
+  }
+  return m
+}
+
+let streakTex: THREE.Texture | undefined // meteor trail: transparent tail → white head, drawn once
+const streak = () => {
+  if (streakTex) return streakTex
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 8
+  const ctx = c.getContext('2d')!
+  const g = ctx.createLinearGradient(0, 0, 256, 0)
+  g.addColorStop(0, 'rgba(141,214,245,0)')
+  g.addColorStop(0.85, 'rgba(200,235,255,.6)')
+  g.addColorStop(1, 'rgba(255,255,255,1)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 256, 8)
+  return (streakTex = new THREE.CanvasTexture(c))
+}
+
+// one meteor at a time, every 6–10 s, falling across the galaxy from the upper left
+function ShootingStar() {
+  const ref = useRef<THREE.Mesh>(null)
+  const st = useRef({ next: 2, t0: -9, from: new THREE.Vector3(), dir: new THREE.Vector3() }).current
+  useFrame(({ clock }) => {
+    const m = ref.current!
+    const now = clock.elapsedTime
+    if (now >= st.next) {
+      const a = -0.35 - Math.random() * 0.35
+      st.t0 = now
+      st.next = now + 6 + Math.random() * 4
+      st.from.set(-7 + Math.random() * 3, 2.5 + Math.random() * 1.5, 0.6)
+      st.dir.set(Math.cos(a), Math.sin(a), 0)
+      m.rotation.z = a
+    }
+    const p = (now - st.t0) / 0.9
+    m.visible = p < 1
+    if (!m.visible) return
+    m.position.copy(st.from).addScaledVector(st.dir, p * 7)
+    ;(m.material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.PI * p)
+  })
+  return (
+    <mesh ref={ref} visible={false} scale={[2.2, 0.035, 1]} raycast={noHit}>
+      <planeGeometry />
+      <meshBasicMaterial map={streak()} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+    </mesh>
+  )
+}
+function MemoryStar({ photo, i, at, hot, setHot, born }: { photo: Photo; i: number; at: THREE.Vector3; hot: number; setHot: (i: number) => void; born: { at: number } }) {
   const gl = useThree((s) => s.gl)
   const tex = useTexture(`/img?w=512&u=${encodeURIComponent(photo.src)}`) // same-origin proxy: WebGL needs CORS
   tex.colorSpace = THREE.SRGBColorSpace
@@ -262,11 +338,12 @@ function MemoryStar({ photo, i, at, hot, setHot, progress, n }: { photo: Photo; 
   const pop = useRef(0)
   const dim = useRef(1)
   const me = hot === i
-  const lag = (at.length() / R) * 0.12 // inner stars light first
   useFrame(({ clock }, dt) => {
-    const t = local(progress.p, CHAPTER.community, n)
     const ease = (v: number, to: number, k: number) => (reduced ? to : THREE.MathUtils.damp(v, to, k, dt))
-    show.current = ease(show.current, THREE.MathUtils.smoothstep(t, 0.2 + lag, 0.32 + lag), 6)
+    // once the dust has settled, the memory stars light one by one (sunflower order = inner first)
+    const since = born.at < 0 ? -1 : clock.elapsedTime - born.at
+    const lit = reduced ? +(born.at >= 0) : THREE.MathUtils.smoothstep(since, BIRTH * 0.8 + i * 0.07, BIRTH * 0.8 + i * 0.07 + 0.3)
+    show.current = ease(show.current, lit, 6)
     pop.current = ease(pop.current, +me, 5)
     dim.current = ease(dim.current, hot < 0 || me ? 1 : 0.35, 4.5)
     const k = show.current
@@ -326,38 +403,50 @@ function MemoryStar({ photo, i, at, hot, setHot, progress, n }: { photo: Photo; 
 function Galaxy({ photos, progress, n }: { photos: Photo[]; progress: { p: number }; n: number }) {
   const { dust, neb, stars } = useRef(galaxy(photos.length)).current
   const [hot, setHot] = useState(-1)
-  const points = useRef<THREE.Points>(null)
+  const born = useRef({ at: -1 }).current
+  const u = useRef<GalaxyUniforms>({ uBirth: { value: 0 }, uTime: { value: 0 }, uRipple: { value: new THREE.Vector3() }, uRippleT: { value: 99 } }).current
+  const mats = useRef({ dust: galaxyPoints(u, 0.07, 0.9), neb: galaxyPoints(u, 1.4, 0.16) }).current
   const bulge = useRef<THREE.Mesh>(null)
-  useFrame(() => {
-    const t = local(progress.p, CHAPTER.community, n)
-    const ignite = THREE.MathUtils.smoothstep(t, 0.04, 0.3)
-    dust.setDrawRange(0, Math.floor(ignite * DUST))
-    neb.setDrawRange(0, Math.floor(ignite * NEB))
-    ;(points.current!.material as THREE.PointsMaterial).opacity = hot < 0 ? 0.9 : 0.5
-    ;(bulge.current!.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.smoothstep(t, 0.04, 0.2) * 0.85
+  useEffect(() => {
+    if (hot < 0 || reduced) return
+    u.uRipple.value.copy(stars[hot])
+    u.uRippleT.value = 0
+  }, [hot, u, stars])
+  useFrame(({ clock }, dt) => {
+    const now = clock.elapsedTime
+    if (born.at < 0 && local(progress.p, CHAPTER.community, n) > 0.05) born.at = now
+    const birth = born.at < 0 ? 0 : reduced ? 1 : Math.min(1, (now - born.at) / BIRTH)
+    u.uBirth.value = birth
+    u.uTime.value = reduced ? 0 : now
+    u.uRippleT.value += dt
+    mats.dust.opacity = Math.min(1, birth * 4) * (hot < 0 ? 0.9 : 0.55)
+    mats.neb.opacity = Math.min(1, birth * 4) * 0.16
+    const flash = reduced ? 0 : Math.sin(Math.PI * Math.min(1, birth / 0.35)) // a brief burst at the core as it's born
+    const bm = bulge.current!
+    bm.scale.setScalar(2.8 * (1 + flash * 0.6))
+    ;(bm.material as THREE.MeshBasicMaterial).opacity = Math.min(1, birth * 3) * 0.85 + flash * 0.8
   })
   return (
-    <group position={[-0.9, 0, 0]} rotation={[0.85, 0, 0.35]} scale={0.8}>
-      <Billboard>
-        <mesh ref={bulge} raycast={noHit} scale={2.8}>
-          <planeGeometry />
-          <meshBasicMaterial map={glow()} color="#d6ecff" transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-        </mesh>
-      </Billboard>
-      <points ref={points} geometry={dust} raycast={noHit}>
-        <pointsMaterial map={glow()} size={0.07} vertexColors transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-      </points>
-      <points geometry={neb} raycast={noHit}>
-        <pointsMaterial map={glow()} size={1.4} vertexColors transparent opacity={0.16} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-      </points>
-      {photos.map((ph, i) => (
-        <SkipOnError key={ph.src + i}>
-          <Suspense fallback={null}>
-            <MemoryStar photo={ph} i={i} at={stars[i]} hot={hot} setHot={setHot} progress={progress} n={n} />
-          </Suspense>
-        </SkipOnError>
-      ))}
-    </group>
+    <>
+      <group position={[-0.9, 0, 0]} rotation={[0.85, 0, 0.35]} scale={0.8}>
+        <Billboard>
+          <mesh ref={bulge} raycast={noHit}>
+            <planeGeometry />
+            <meshBasicMaterial map={glow()} color="#d6ecff" transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+          </mesh>
+        </Billboard>
+        <points geometry={dust} material={mats.dust} raycast={noHit} />
+        <points geometry={neb} material={mats.neb} raycast={noHit} />
+        {photos.map((ph, i) => (
+          <SkipOnError key={ph.src + i}>
+            <Suspense fallback={null}>
+              <MemoryStar photo={ph} i={i} at={stars[i]} hot={hot} setHot={setHot} born={born} />
+            </Suspense>
+          </SkipOnError>
+        ))}
+      </group>
+      {!reduced && <ShootingStar />}
+    </>
   )
 }
 
