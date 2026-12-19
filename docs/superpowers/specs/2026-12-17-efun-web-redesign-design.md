@@ -59,10 +59,10 @@ placeholder pricing. The new site is **frontend only**: all dynamic content come
 - Sandbox data is dirty (`https:///jjj/android`, relative `/android`, `https://google.comaa`):
   render a link only if it is an absolute http(s) URL with a host; missing logo → initial on gradient.
 
-### Jobs (mock until deployed; assumed shape, same conventions as articles)
-- `GET /job-categories?siteId` → `{ id, name, slug, orderIndex }[]` (active only, sorted by orderIndex)
-- `GET /job-positions?siteId&categorySlug&page&limit` → paginated envelope of positions
-- `GET /job-positions/{slug}?siteId` → one position
+### Jobs (deployed; field shape still assumed, the swagger has no response schema)
+- `GET /recruitment/categories?siteId` → `{ id, name, slug, orderIndex }[]` (active only, sorted by orderIndex)
+- `GET /recruitment/positions?siteId&categorySlug&page&limit` → paginated envelope of positions
+- `GET /recruitment/positions/{slug}?siteId` → one position
 - Position fields (camelCase of the DB table): `id, code, title, slug, quantity, salaryRange,
   experience, academicLevel, workingTime, location,
   employmentType: 'FULL_TIME'|'PART_TIME'|'CONTRACT'|'INTERNSHIP', description, requirements,
@@ -73,7 +73,6 @@ placeholder pricing. The new site is **frontend only**: all dynamic content come
 ### Config (env)
 - `API_BASE_URL` — pm-news-cms base URL
 - `SITE_ID` — Efun Corp site id (placeholder until the site is created in the CMS)
-- `USE_MOCK_JOBS` — `true` → jobs read from local fixtures
 - `HR_EMAIL` — target of the "Ứng tuyển" button
 
 ## Pages & routes

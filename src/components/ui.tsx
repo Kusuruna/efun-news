@@ -38,7 +38,7 @@ export const Empty = ({ children }: { children: ReactNode }) => (
 
 export function Html({ html }: { html: string }) {
   // html is sanitized server-side in lib/api.ts
-  return <div className="prose prose-slate max-w-none prose-a:text-primary prose-img:rounded-xl" dangerouslySetInnerHTML={{ __html: html }} />
+  return <div className="cms prose prose-slate max-w-none prose-a:text-primary prose-img:rounded-xl" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 export function NewsCard({ a }: { a: ArticleSummary }) {

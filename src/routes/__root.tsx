@@ -6,26 +6,41 @@ import { btnPrimary } from '~/components/ui'
 import { getSiteConfig } from '~/lib/api'
 import css from '~/styles.css?url'
 
+const SITE_DESC =
+  'Công Ty Cổ Phần Efun là doanh nghiệp tại Việt Nam hoạt động chính trong lĩnh vực phát triển và phát hành game trực tuyến, đi kèm hạ tầng đám mây và quảng cáo số.'
+
 export const Route = createRootRoute({
   loader: () => getSiteConfig(),
   staleTime: Infinity,
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Efun Corp — Crazy Thinking' },
-      { name: 'description', content: 'Efun Corp: phát hành game online, điện toán đám mây, quảng cáo trực tuyến và nghiên cứu AI.' },
-      { property: 'og:site_name', content: 'Efun Corp' },
-      { property: 'og:image', content: LOGO_MARK },
-    ],
-    links: [
-      { rel: 'stylesheet', href: css },
-      { rel: 'icon', href: LOGO_MARK },
-      { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-      { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
-      { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Lexend:wght@500;600;700;800&display=swap' },
-    ],
-  }),
+  // Child routes override same-name/property tags (deepest wins). Canonical + og:url live here, once, from the
+  // current path (query dropped so ?page/?utm variants fold into one URL); skipped when SITE_URL is unset.
+  head: ({ loaderData, matches }) => {
+    const url = loaderData?.siteUrl ? loaderData.siteUrl + (matches.at(-1)?.pathname ?? '/') : ''
+    return {
+      meta: [
+        { charSet: 'utf-8' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { title: 'Efun Corp — Crazy Thinking' },
+        { name: 'description', content: SITE_DESC },
+        { property: 'og:description', content: SITE_DESC },
+        { property: 'og:site_name', content: 'Efun Corp' },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:locale', content: 'vi_VN' },
+        // ponytail: square logo as fallback share image → 'summary' card; swap in a 1200×630 banner + summary_large_image
+        { property: 'og:image', content: LOGO_MARK },
+        { name: 'twitter:card', content: 'summary' },
+        ...(url ? [{ property: 'og:url', content: url }] : []),
+      ],
+      links: [
+        ...(url ? [{ rel: 'canonical', href: url }] : []),
+        { rel: 'stylesheet', href: css },
+        { rel: 'icon', href: LOGO_MARK },
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Lexend:wght@500;600;700;800&display=swap' },
+      ],
+    }
+  },
   component: Root,
   notFoundComponent: NotFound,
   errorComponent: ({ error }) => (

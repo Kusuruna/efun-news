@@ -108,7 +108,7 @@ export function Footer({ careers }: { careers: boolean }) {
           <ul className="mt-4 space-y-3 text-sm">
             <li><Link to="/news" className={a}>Tin tức</Link></li>
             <li><Link to="/contact-us" className={a}>Liên hệ</Link></li>
-            <li><Link to="/terms" className={a}>Điều khoản dịch vụ & Chính sách bảo mật</Link></li>
+            <li><Link to="/privacy-policy" className={a}>Điều khoản dịch vụ & Chính sách bảo mật</Link></li>
           </ul>
         </nav>
       </div>

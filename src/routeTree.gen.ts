@@ -14,7 +14,9 @@ import { Route as AboutUsRouteImport } from './routes/about-us'
 import { Route as ContactUsRouteImport } from './routes/contact-us'
 import { Route as GamesRouteImport } from './routes/games'
 import { Route as ImgRouteImport } from './routes/img'
-import { Route as TermsRouteImport } from './routes/terms'
+import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as CareersIndexRouteImport } from './routes/careers.index'
 import { Route as CareersSlugRouteImport } from './routes/careers.$slug'
 import { Route as NewsIndexRouteImport } from './routes/news.index'
@@ -45,9 +47,19 @@ const ImgRoute = ImgRouteImport.update({
   path: '/img',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
+const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
+  id: '/privacy-policy',
+  path: '/privacy-policy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CareersIndexRoute = CareersIndexRouteImport.update({
@@ -77,7 +89,9 @@ export interface FileRoutesByFullPath {
   '/contact-us': typeof ContactUsRoute
   '/games': typeof GamesRoute
   '/img': typeof ImgRoute
-  '/terms': typeof TermsRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/careers/$slug': typeof CareersSlugRoute
   '/news/$slug': typeof NewsSlugRoute
   '/careers/': typeof CareersIndexRoute
@@ -89,7 +103,9 @@ export interface FileRoutesByTo {
   '/contact-us': typeof ContactUsRoute
   '/games': typeof GamesRoute
   '/img': typeof ImgRoute
-  '/terms': typeof TermsRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/careers/$slug': typeof CareersSlugRoute
   '/news/$slug': typeof NewsSlugRoute
   '/careers': typeof CareersIndexRoute
@@ -102,7 +118,9 @@ export interface FileRoutesById {
   '/contact-us': typeof ContactUsRoute
   '/games': typeof GamesRoute
   '/img': typeof ImgRoute
-  '/terms': typeof TermsRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/careers/$slug': typeof CareersSlugRoute
   '/news/$slug': typeof NewsSlugRoute
   '/careers/': typeof CareersIndexRoute
@@ -116,7 +134,9 @@ export interface FileRouteTypes {
     | '/contact-us'
     | '/games'
     | '/img'
-    | '/terms'
+    | '/privacy-policy'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/careers/$slug'
     | '/news/$slug'
     | '/careers/'
@@ -128,7 +148,9 @@ export interface FileRouteTypes {
     | '/contact-us'
     | '/games'
     | '/img'
-    | '/terms'
+    | '/privacy-policy'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/careers/$slug'
     | '/news/$slug'
     | '/careers'
@@ -140,7 +162,9 @@ export interface FileRouteTypes {
     | '/contact-us'
     | '/games'
     | '/img'
-    | '/terms'
+    | '/privacy-policy'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/careers/$slug'
     | '/news/$slug'
     | '/careers/'
@@ -153,7 +177,9 @@ export interface RootRouteChildren {
   ContactUsRoute: typeof ContactUsRoute
   GamesRoute: typeof GamesRoute
   ImgRoute: typeof ImgRoute
-  TermsRoute: typeof TermsRoute
+  PrivacyPolicyRoute: typeof PrivacyPolicyRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   CareersSlugRoute: typeof CareersSlugRoute
   NewsSlugRoute: typeof NewsSlugRoute
   CareersIndexRoute: typeof CareersIndexRoute
@@ -197,11 +223,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ImgRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
+    '/privacy-policy': {
+      id: '/privacy-policy'
+      path: '/privacy-policy'
+      fullPath: '/privacy-policy'
+      preLoaderRoute: typeof PrivacyPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/careers/': {
@@ -241,7 +281,9 @@ const rootRouteChildren: RootRouteChildren = {
   ContactUsRoute: ContactUsRoute,
   GamesRoute: GamesRoute,
   ImgRoute: ImgRoute,
-  TermsRoute: TermsRoute,
+  PrivacyPolicyRoute: PrivacyPolicyRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   CareersSlugRoute: CareersSlugRoute,
   NewsSlugRoute: NewsSlugRoute,
   CareersIndexRoute: CareersIndexRoute,

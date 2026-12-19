@@ -114,3 +114,13 @@
   .splash-logo { animation: splash-breathe 1.6s ease-in-out infinite; }
   .splash-bar { animation: splash-slide 1.2s ease-in-out infinite; }
 }
+
+/* CKEditor 4 bodies (Html component): editors set fixed px width/height inline → keep them inside the column.
+   !important is the only way to beat inline style; height:auto keeps the aspect ratio once width is capped. */
+.cms img { max-width: 100%; height: auto !important; }
+.cms iframe { max-width: 100%; }
+.cms iframe[src*="youtube"] { width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; }
+.cms table { display: block; max-width: 100%; overflow-x: auto; width: auto !important; }
+.cms td, .cms th { border: 1px solid var(--color-slate-200); padding: 0.5rem 0.75rem; }
+/* floated images: side-by-side only when there is room */
+@media (max-width: 639px) { .cms [style*="float"] { float: none !important; margin-left: auto !important; margin-right: auto !important; } }

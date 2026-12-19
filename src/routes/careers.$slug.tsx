@@ -8,7 +8,14 @@ const root = getRouteApi('__root__')
 export const Route = createFileRoute('/careers/$slug')({
   loader: ({ params }) => getJob({ data: params.slug }),
   head: ({ loaderData: j }) => ({
-    meta: j ? [{ title: `${j.metaTitle || j.title} — Tuyển dụng Efun` }, { name: 'description', content: j.metaDesc || `${j.title} · ${j.location} · ${j.salaryRange}` }] : [],
+    meta: j
+      ? [
+          { title: `${j.metaTitle || j.title} — Tuyển dụng Efun` },
+          { name: 'description', content: j.metaDesc || `${j.title} · ${j.location} · ${j.salaryRange}` },
+          { property: 'og:title', content: `${j.metaTitle || j.title} — Tuyển dụng Efun` },
+          { property: 'og:description', content: j.metaDesc || `${j.title} · ${j.location} · ${j.salaryRange}` },
+        ]
+      : [],
   }),
   component: JobPage,
 })

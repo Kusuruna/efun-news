@@ -36,7 +36,7 @@ export type Game = {
 
 export type EmploymentType = 'FULL_TIME' | 'PART_TIME' | 'CONTRACT' | 'INTERNSHIP'
 
-export type JobCategory = { id: number; name: string; slug: string; orderIndex: number }
+export type JobCategory = { id: number; name: string; slug: string; orderIndex?: number }
 
 export type Job = {
   id: number
