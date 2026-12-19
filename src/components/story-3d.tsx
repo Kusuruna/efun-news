@@ -417,9 +417,11 @@ const sparkle = () => {
 }
 
 const noHit = () => null
+// hint until the first hover: every few seconds one star half-opens a faint ghost of its photo, then folds back
+const peek = { i: -1, v: 0, done: false, cyc: -1 }
 const BIRTH = 1.6 // s: dust unwinding from the core into the arms
 
-type GalaxyUniforms = { uBirth: { value: number }; uTime: { value: number }; uRipple: { value: THREE.Vector3 }; uRippleT: { value: number } }
+type GalaxyUniforms = { uBirth: { value: number }; uTime: { value: number }; uRipple: { value: THREE.Vector3 }; uRippleT: { value: number }; uRippleA: { value: number } }
 // PointsMaterial + three injections: birth swirl (position), own-beat twinkle and the hover ripple (size + brightness)
 function galaxyPoints(u: GalaxyUniforms, size: number, opacity: number) {
   const m = new THREE.PointsMaterial({ map: glow(), size, vertexColors: true, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
@@ -427,7 +429,7 @@ function galaxyPoints(u: GalaxyUniforms, size: number, opacity: number) {
     Object.assign(sh.uniforms, u)
     sh.vertexShader = sh.vertexShader
       .replace('void main() {', `attribute float aSeed;
-uniform float uBirth, uTime, uRippleT;
+uniform float uBirth, uTime, uRippleT, uRippleA;
 uniform vec3 uRipple;
 void main() {`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -437,7 +439,7 @@ float ang = (1.0 - b) * 2.4;
 transformed.xz = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * transformed.xz * mix(0.04, 1.0, b);
 transformed.y *= b;
 float tw = 0.7 + 0.3 * sin(uTime * (1.2 + aSeed * 2.8) + aSeed * 40.0);
-float wave = exp(-pow((distance(position, uRipple) - uRippleT * 3.5) * 2.5, 2.0)) * exp(-uRippleT * 0.9);`)
+float wave = exp(-pow((distance(position, uRipple) - uRippleT * 3.5) * 2.5, 2.0)) * exp(-uRippleT * 0.9) * uRippleA;`)
       .replace('gl_PointSize = size;', `vColor.xyz *= 0.45 + 0.55 * tw + wave * 2.2;
 gl_PointSize = size * (tw + wave * 1.3);`)
   }
@@ -510,7 +512,7 @@ function MemoryStar({ photo, i, at, hot, setHot, born }: { photo: Photo; i: numb
     pop.current = ease(pop.current, +me, 5)
     dim.current = ease(dim.current, hot < 0 || me ? 1 : 0.35, 4.5)
     const k = show.current
-    const h = pop.current
+    const h = Math.max(pop.current, peek.i === i ? peek.v : 0)
     const twinkle = reduced ? 1 : 0.8 + Math.sin(clock.elapsedTime * 2.2 + i * 1.7) * 0.2
     halo.current!.scale.setScalar(Math.max(1e-4, k * (0.9 * twinkle + 1.2 * h)))
     ;(halo.current!.material as THREE.MeshBasicMaterial).opacity = k * dim.current * (1 - 0.6 * h)
@@ -567,7 +569,7 @@ function Galaxy({ photos, progress, n }: { photos: Photo[]; progress: { p: numbe
   const { dust, neb, stars } = useRef(galaxy(photos.length)).current
   const [hot, setHot] = useState(-1)
   const born = useRef({ at: -1 }).current
-  const u = useRef<GalaxyUniforms>({ uBirth: { value: 0 }, uTime: { value: 0 }, uRipple: { value: new THREE.Vector3() }, uRippleT: { value: 99 } }).current
+  const u = useRef<GalaxyUniforms>({ uBirth: { value: 0 }, uTime: { value: 0 }, uRipple: { value: new THREE.Vector3() }, uRippleT: { value: 99 }, uRippleA: { value: 1 } }).current
   const mats = useRef({ dust: galaxyPoints(u, 0.07, 0.9), neb: galaxyPoints(u, 1.4, 0.16) }).current
   const bulge = useRef<THREE.Mesh>(null)
   // an open photo closes by tapping anywhere outside it: off the canvas here (text card, header…), on the canvas via
@@ -587,6 +589,7 @@ function Galaxy({ photos, progress, n }: { photos: Photo[]; progress: { p: numbe
     if (hot < 0 || reduced) return
     u.uRipple.value.copy(stars[hot])
     u.uRippleT.value = 0
+    u.uRippleA.value = 1
   }, [hot, u, stars])
   useFrame(({ clock }, dt) => {
     const now = clock.elapsedTime
@@ -595,6 +598,17 @@ function Galaxy({ photos, progress, n }: { photos: Photo[]; progress: { p: numbe
     u.uBirth.value = birth
     u.uTime.value = reduced ? 0 : now
     u.uRippleT.value += dt
+    if (hot >= 0) peek.done = true
+    const pt = now - born.at - BIRTH - 1.5
+    peek.i = peek.done || reduced || born.at < 0 || pt < 0 ? -1 : Math.floor((rand(Math.floor(pt / 3.5), 5) * 0.5 + 0.5) * photos.length)
+    const cyc = Math.floor(pt / 3.5)
+    if (peek.i >= 0 && cyc !== peek.cyc) {
+      peek.cyc = cyc // each peek sends a softer ripple than a real hover
+      u.uRipple.value.copy(stars[peek.i])
+      u.uRippleT.value = 0
+      u.uRippleA.value = 0.45
+    }
+    peek.v = Math.sin(Math.PI * Math.min(1, (pt % 3.5) / 1.6)) * 0.35
     if (hot >= 0 && Math.abs(progress.p * (n - 1) - CHAPTER.community) > 0.4) setHot(-1)
     mats.dust.opacity = Math.min(1, birth * 4) * (hot < 0 ? 0.9 : 0.55)
     mats.neb.opacity = Math.min(1, birth * 4) * 0.16
