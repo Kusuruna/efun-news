@@ -162,7 +162,11 @@ const rig = (n: number, w: number, h: number, fov: number) => {
   const dist: number[] = []
   for (let k = 0; k < n; k++) {
     if (k === last) {
-      const fin = fitView(finalePoints(n), FINAL_DIR, freeZone(k, w, h, portrait), hv, hh, FINAL_REF_D)
+      const zone = freeZone(k, w, h, portrait)
+      // wide screens: pull the road a little left, towards the text (it otherwise drifts to the far right edge).
+      // Only out of spare room: a narrow free area (laptops) keeps all of it, so the road doesn't shrink or hit the text
+      if (!portrait) zone.x1 -= Math.max(0, zone.x1 - zone.x0 - 0.85) * 0.5
+      const fin = fitView(finalePoints(n), FINAL_DIR, zone, hv, hh, FINAL_REF_D)
       pos.push(fin.pos)
       look.push(fin.look)
       dist.push(BASE_D + Math.max(0, fin.d - FINAL_REF_D)) // further back than designed → fog moves back with it
