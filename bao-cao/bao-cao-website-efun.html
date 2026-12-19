@@ -18,7 +18,7 @@
   .cover p { color: #c6d3ea; max-width: 640px; margin: 0; }
   .meta { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 28px; font-size: 14px; color: #9fb2d4; }
   .meta b { color: #fff; font-weight: 600; }
-  nav.toc { background: var(--paper); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  nav.toc { background: var(--paper); border-bottom: 1px solid var(--line); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; }
   nav.toc .wrap { display: flex; gap: 4px; overflow-x: auto; padding-top: 8px; padding-bottom: 8px; }
   nav.toc a { white-space: nowrap; padding: 6px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; font-size: 14px; }
   nav.toc a:hover, nav.toc a:focus-visible { background: var(--accent-soft); color: var(--accent); }
@@ -75,7 +75,7 @@
     <div class="meta">
       <span>Thời gian: <b>17/12 – 19/12/2026</b></span>
       <span>Trang: <b>7 trang chính</b></span>
-      <span>Commit: <b>16</b></span>
+      <span>Commit: <b>17</b></span>
     </div>
   </div>
 </header>
@@ -111,7 +111,7 @@
     <tr><td>Tin tức</td><td>/news, /news/:slug</td><td>Danh sách + chi tiết bài viết, lọc theo chuyên mục</td></tr>
     <tr><td>Tuyển dụng</td><td>/careers, /careers/:slug</td><td>Vị trí đang tuyển, chi tiết và cách ứng tuyển</td></tr>
     <tr><td>Liên hệ</td><td>/contact-us</td><td>Bản đồ tương tác, địa chỉ, hotline, chỉ đường</td></tr>
-    <tr><td>Điều khoản</td><td>/terms</td><td>Điều khoản dịch vụ & chính sách bảo mật</td></tr>
+    <tr><td>Điều khoản</td><td>/privacy-policy</td><td>Điều khoản dịch vụ & chính sách bảo mật, nội dung soạn trên CMS</td></tr>
   </table>
 </section>
 
